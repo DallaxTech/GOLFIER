@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 520" width="100%" height="100%">
+  <!-- Hot Air Balloon Icon -->
+  <g fill="#FFFFFF">
+    <path d="M 250 20 
+             C 160 20, 95 85, 95 180 
+             C 95 245, 145 300, 200 330 
+             L 200 345 
+             L 300 345 
+             L 300 330 
+             C 355 300, 405 245, 405 180 
+             C 405 85, 340 20, 250 20 Z" />
+    
+    <!-- Stripe Cutouts -->
+    <path d="M 180 45 C 135 90, 120 140, 125 185 C 130 230, 155 270, 190 295 C 170 255, 158 200, 162 155 C 165 110, 172 70, 180 45 Z" fill="#0f172a" />
+    <path d="M 320 45 C 365 90, 380 140, 375 185 C 370 230, 345 270, 310 295 C 330 255, 342 200, 338 155 C 335 110, 328 70, 320 45 Z" fill="#0f172a" />
+    <path d="M 225 30 C 205 80, 198 135, 202 185 C 205 235, 215 275, 230 305 C 215 270, 208 220, 208 175 C 208 125, 215 70, 225 30 Z" fill="#0f172a" />
+    <path d="M 275 30 C 295 80, 302 135, 298 185 C 295 235, 285 275, 270 305 C 285 270, 292 220, 292 175 C 292 125, 285 70, 275 30 Z" fill="#0f172a" />
+
+    <!-- Basket -->
+    <rect x="230" y="360" width="40" height="26" rx="4" />
+  </g>
+
+  <!-- Typography -->
+  <text x="250" y="445" font-family="'Inter', system-ui, sans-serif" font-weight="900" font-size="44" fill="#FFFFFF" text-anchor="middle" letter-spacing="4">GOLFIER</text>
+  <text x="250" y="490" font-family="'Inter', system-ui, sans-serif" font-weight="800" font-size="36" fill="#FFFFFF" text-anchor="middle" letter-spacing="5">BALLOONS</text>
+</svg>
