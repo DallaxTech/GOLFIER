@@ -5,30 +5,133 @@ import {
   Users, 
   TrendingUp, 
   Flame, 
-  CheckCircle2, 
-  Clock, 
   ShieldCheck,
   Shield,
   UserPlus,
   Lock,
-  Eye,
-  Edit,
-  Trash2,
   ChevronDown,
   ChevronRight,
   FolderTree,
   LogOut,
   KeyRound,
   Mail,
-  Crown
+  Crown,
+  Key,
+  CheckCircle2,
+  Trash2,
+  Search,
+  Plus,
+  Filter,
+  AlertTriangle,
+  Layers,
+  ArrowUpRight,
+  ArrowDownLeft,
+  FileText,
+  Boxes,
+  PieChart
 } from 'lucide-react';
-import { auth } from './firebase';
+import { auth, db } from './firebase';
 import { 
   signInWithEmailAndPassword, 
   onAuthStateChanged, 
-  signOut 
+  signOut,
+  updatePassword
 } from 'firebase/auth';
+import { 
+  collection, 
+  doc, 
+  onSnapshot, 
+  addDoc, 
+  updateDoc, 
+  setDoc,
+  arrayUnion,
+  query,
+  orderBy
+} from 'firebase/firestore';
 import './index.css';
+
+// Initial Mock Data if Firestore is empty
+const INITIAL_ITENS = [
+  {
+    codigo: 'TEC-NYL-01',
+    nome: 'Tecido Nylon Ripstop 40D Resinado',
+    categoria: 'Tecidos & Envelopes',
+    unidade: 'Metros',
+    quantidadeTotal: 4850,
+    estoqueMinimo: 1000,
+    estoqueMaximo: 8000,
+    localizacao: 'Prateleira A-04',
+    lotes: [
+      { numLote: 'LT-2026-N90', qtd: 2500, dataEntrada: '12/09/2026', fornecedor: 'Apex Fabrics Inc' },
+      { numLote: 'LT-2026-N91', qtd: 2350, dataEntrada: '25/09/2026', fornecedor: 'Apex Fabrics Inc' }
+    ]
+  },
+  {
+    codigo: 'TEC-NOMEX-02',
+    nome: 'Tecido Nomex Anti-Chama (Boca do Balão)',
+    categoria: 'Tecidos & Envelopes',
+    unidade: 'Metros',
+    quantidadeTotal: 420,
+    estoqueMinimo: 500,
+    estoqueMaximo: 2000,
+    localizacao: 'Prateleira A-08',
+    lotes: [
+      { numLote: 'LT-NOM-88', qtd: 420, dataEntrada: '05/08/2026', fornecedor: 'Dupont Protective' }
+    ]
+  },
+  {
+    codigo: 'CAB-KEV-08',
+    nome: 'Cabo de Kevlar Aeronáutico 4mm',
+    categoria: 'Cabos & Cargas',
+    unidade: 'Metros',
+    quantidadeTotal: 1200,
+    estoqueMinimo: 300,
+    estoqueMaximo: 3000,
+    localizacao: 'Caixa B-12',
+    lotes: [
+      { numLote: 'LT-KEV-102', qtd: 1200, dataEntrada: '18/09/2026', fornecedor: 'AeroCables Br' }
+    ]
+  },
+  {
+    codigo: 'QUEIM-DBL-01',
+    nome: 'Maçarico / Queimador Duplo Inox High-Output',
+    categoria: 'Queimadores & Válvulas',
+    unidade: 'Unidades',
+    quantidadeTotal: 6,
+    estoqueMinimo: 2,
+    estoqueMaximo: 15,
+    localizacao: 'Setor C-01',
+    lotes: [
+      { numLote: 'LT-QMD-04', qtd: 6, dataEntrada: '01/09/2026', fornecedor: 'Golfier Power Burners' }
+    ]
+  },
+  {
+    codigo: 'VALV-TOPO-03',
+    nome: 'Válvula de Parachute de Desinsuflação',
+    categoria: 'Queimadores & Válvulas',
+    unidade: 'Kits',
+    quantidadeTotal: 8,
+    estoqueMinimo: 4,
+    estoqueMaximo: 20,
+    localizacao: 'Setor C-03',
+    lotes: [
+      { numLote: 'LT-VAL-99', qtd: 8, dataEntrada: '14/09/2026', fornecedor: 'Golfier Mechanical' }
+    ]
+  },
+  {
+    codigo: 'CST-BAMBU-02',
+    nome: 'Cesto de Junco & Bambu Reforçado (4 a 6 Passag.)',
+    categoria: 'Cestos & Estruturas',
+    unidade: 'Unidades',
+    quantidadeTotal: 3,
+    estoqueMinimo: 3,
+    estoqueMaximo: 10,
+    localizacao: 'Galpão Principal D-01',
+    lotes: [
+      { numLote: 'LT-CST-22', qtd: 3, dataEntrada: '20/09/2026', fornecedor: 'Golfier Weaving Co.' }
+    ]
+  }
+];
 
 function App() {
   // Auth State
@@ -38,15 +141,89 @@ function App() {
   const [loginPassword, setLoginPassword] = useState('');
   const [authError, setAuthError] = useState('');
 
+  // First Login Password Reset Modal State
+  const [isFirstLogin, setIsFirstLogin] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [resetError, setResetError] = useState('');
+  const [resetSuccess, setResetSuccess] = useState('');
+
   const [activeTab, setActiveTab] = useState('dashboard');
   
+  // Real Firestore State
+  const [itensEstoque, setItensEstoque] = useState([]);
+  const [usuarios, setUsuarios] = useState([]);
+  const [loadingData, setLoadingData] = useState(true);
+
   // State for OPs
-  const [ops, setOps] = useState([
-    { id: 'OP-2026-001', cliente: 'Aeroclube São Paulo', modelo: 'N-90 Ripstop', tamanho: '2.500m³', etapa: 'Corte', statusClass: 'status-corte', entrega: '10/10/2026' },
-    { id: 'OP-2026-002', cliente: 'Balonismo Brasil', modelo: 'N-105 Esportivo', tamanho: '3.000m³', etapa: 'Costura', statusClass: 'status-costura', entrega: '15/10/2026' },
-    { id: 'OP-2026-003', cliente: 'Golfier VIP Flight', modelo: 'Special Shape - Garrafa', tamanho: '3.800m³', etapa: 'Teste de Inflagem', statusClass: 'status-teste', entrega: '02/10/2026' },
-    { id: 'OP-2026-004', cliente: 'Empresa Promo Air', modelo: 'N-77 Publicitário', tamanho: '2.200m³', etapa: 'Pronto para Envio', statusClass: 'status-pronto', entrega: '30/09/2026' },
+  const [ops] = useState([
+    { id: 'OP-2026-001', cliente: 'Aeroclube São Paulo', modelo: 'N-90 Ripstop (2.500m³)', estagio: 'Corte do Envelope', statusClass: 'status-corte', entrega: '10/10/2026' },
+    { id: 'OP-2026-002', cliente: 'Balonismo Brasil', modelo: 'N-105 Esportivo (3.000m³)', estagio: 'Costura dos Gomis', statusClass: 'status-costura', entrega: '15/10/2026' },
+    { id: 'OP-2026-003', cliente: 'Golfier VIP Flight', modelo: 'Special Shape Garrafa (3.800m³)', estagio: 'Teste de Inflagem Quente', statusClass: 'status-teste', entrega: '02/10/2026' },
+    { id: 'OP-2026-004', cliente: 'Empresa Promo Air', modelo: 'N-77 Publicitário (2.200m³)', estagio: 'Pronto para Inspeção ANAC', statusClass: 'status-pronto', entrega: '30/09/2026' },
   ]);
+
+  // Inventory / Estoque de Itens & Lotes State
+  const [buscaEstoque, setBuscaEstoque] = useState('');
+  const [categoriaFiltro, setCategoriaFiltro] = useState('todos');
+
+  // Modal State
+  const [modalNovoItem, setModalNovoItem] = useState(false);
+  const [modalEntradaLote, setModalEntradaLote] = useState(false);
+  const [itemSelecionadoLote, setItemSelecionadoLote] = useState(null);
+  const [savingItem, setSavingItem] = useState(false);
+
+  const [novoItemForm, setNovoItemForm] = useState({
+    codigo: '',
+    nome: '',
+    categoria: 'Tecidos & Envelopes',
+    unidade: 'Metros',
+    estoqueMinimo: 100,
+    estoqueMaximo: 1000,
+    localizacao: 'Galpão A',
+    qtdInicial: 0,
+    loteInicial: 'LT-2026-01',
+    fornecedorInicial: 'Fornecedor Exemplo'
+  });
+
+  const [novoLoteForm, setNovoLoteForm] = useState({
+    numLote: '',
+    qtd: 0,
+    fornecedor: '',
+    dataEntrada: new Date().toLocaleDateString('pt-BR')
+  });
+
+  // BOM (Bill of Materials) State por Modelo de Balão
+  const [bomModelos] = useState([
+    {
+      id: 'BOM-N90',
+      nomeModelo: 'Balão N-90 Ripstop Standard (2.500m³)',
+      categoria: 'Balões Esportivos',
+      itensRequeridos: [
+        { codigo: 'TEC-NYL-01', nome: 'Tecido Nylon Ripstop 40D Resinado', qtdNecessaria: 950, unidade: 'Metros' },
+        { codigo: 'TEC-NOMEX-02', nome: 'Tecido Nomex Anti-Chama (Boca do Balão)', qtdNecessaria: 65, unidade: 'Metros' },
+        { codigo: 'CAB-KEV-08', nome: 'Cabo de Kevlar Aeronáutico 4mm', qtdNecessaria: 180, unidade: 'Metros' },
+        { codigo: 'QUEIM-DBL-01', nome: 'Maçarico / Queimador Duplo Inox High-Output', qtdNecessaria: 1, unidade: 'Unidades' },
+        { codigo: 'VALV-TOPO-03', nome: 'Válvula de Parachute de Desinsuflação', qtdNecessaria: 1, unidade: 'Kits' },
+        { codigo: 'CST-BAMBU-02', nome: 'Cesto de Junco & Bambu Reforçado', qtdNecessaria: 1, unidade: 'Unidades' }
+      ]
+    },
+    {
+      id: 'BOM-N105',
+      nomeModelo: 'Balão N-105 Esportivo High Performance (3.000m³)',
+      categoria: 'Balões Esportivos',
+      itensRequeridos: [
+        { codigo: 'TEC-NYL-01', nome: 'Tecido Nylon Ripstop 40D Resinado', qtdNecessaria: 1180, unidade: 'Metros' },
+        { codigo: 'TEC-NOMEX-02', nome: 'Tecido Nomex Anti-Chama (Boca do Balão)', qtdNecessaria: 80, unidade: 'Metros' },
+        { codigo: 'CAB-KEV-08', nome: 'Cabo de Kevlar Aeronáutico 4mm', qtdNecessaria: 220, unidade: 'Metros' },
+        { codigo: 'QUEIM-DBL-01', nome: 'Maçarico / Queimador Duplo Inox High-Output', qtdNecessaria: 1, unidade: 'Unidades' },
+        { codigo: 'VALV-TOPO-03', nome: 'Válvula de Parachute de Desinsuflação', qtdNecessaria: 1, unidade: 'Kits' },
+        { codigo: 'CST-BAMBU-02', nome: 'Cesto de Junco & Bambu Reforçado', qtdNecessaria: 1, unidade: 'Unidades' }
+      ]
+    }
+  ]);
+
+  const [bomSelecionadoId, setBomSelecionadoId] = useState('BOM-N90');
 
   // Hierarchical Modules Structure (Cascading)
   const modulosTree = [
@@ -71,108 +248,342 @@ function App() {
     },
     {
       id: 'estoque',
-      nome: '3. Gestão de Estoque & Compras',
+      nome: '3. Gestão de Estoque de Itens & Lotes',
       submodulos: [
-        { id: 'est_tecidos', nome: '3.1 Rolos de Tecido Nylon Ripstop' },
-        { id: 'est_pecas', nome: '3.2 Peças e Conectores Aeronáuticos' },
-        { id: 'est_compras', nome: '3.3 Pedidos de Compra & Fornecedores' }
+        { id: 'est_itens', nome: '3.1 Catálogo de Itens & Saldos' },
+        { id: 'est_lotes', nome: '3.2 Rastreabilidade de Lotes & Entradas' }
+      ]
+    },
+    {
+      id: 'bom',
+      nome: '4. Engenharia & Estrutura BOM',
+      submodulos: [
+        { id: 'bom_modelos', nome: '4.1 Lista de Materiais por Modelo (BOM)' },
+        { id: 'bom_simulacao', nome: '4.2 Análise de Viabilidade de Estoque' }
       ]
     },
     {
       id: 'vendas',
-      nome: '4. Vendas, Clientes & Orçamentos',
+      nome: '5. Vendas & Clientes',
       submodulos: [
-        { id: 'ven_clientes', nome: '4.1 Cadastro de Clientes & Pilotos' },
-        { id: 'ven_orcamentos', nome: '4.2 Gerador de Propostas Comerciais' }
+        { id: 'ven_clientes', nome: '5.1 Cadastro de Clientes & Pilotos' },
+        { id: 'ven_orcamentos', nome: '5.2 Gerador de Propostas Comerciais' }
       ]
     }
   ];
 
-  // Users with Master Admin privileges
-  const [usuarios, setUsuarios] = useState([
-    { 
-      id: 1, 
-      nome: 'Angelo Dallagnol', 
-      email: 'grupodallax@gmail.com', 
-      funcao: 'ADMIN MASTER',
-      isMaster: true,
-      permissoes: {
-        dash_geral: 'full', dash_relatorios: 'full',
-        prod_ops: 'full', prod_corte: 'full', prod_costura: 'full', prod_testes: 'full', prod_cestos: 'full',
-        est_tecidos: 'full', est_pecas: 'full', est_compras: 'full',
-        ven_clientes: 'full', ven_orcamentos: 'full'
-      }
-    },
-    { 
-      id: 2, 
-      nome: 'Carlos Eduardo (Gerente Fábrica)', 
-      email: 'carlos.producao@golfierballoons.com', 
-      funcao: 'Gerente de Produção',
-      isMaster: false,
-      permissoes: {
-        dash_geral: 'read', dash_relatorios: 'none',
-        prod_ops: 'full', prod_corte: 'full', prod_costura: 'full', prod_testes: 'full', prod_cestos: 'full',
-        est_tecidos: 'full', est_pecas: 'read', est_compras: 'none',
-        ven_clientes: 'read', ven_orcamentos: 'none'
-      }
-    }
-  ]);
+  // Modal Novo Usuário State
+  const [modalNovoUsuario, setModalNovoUsuario] = useState(false);
+  const [novoUsuario, setNovoUsuario] = useState({
+    nome: '',
+    email: '',
+    funcao: 'Operador de Fábrica',
+    senhaTemporaria: 'Temp1234!'
+  });
 
-  const [usuarioSelecionadoId, setUsuarioSelecionadoId] = useState(1);
-  const [modulosAbertos, setModulosAbertos] = useState({ dashboard: true, producao: true, estoque: false, vendas: false });
+  const [usuarioSelecionadoId, setUsuarioSelecionadoId] = useState(null);
+  const [modulosAbertos, setModulosAbertos] = useState({ dashboard: true, producao: true, estoque: true, bom: true, vendas: false });
 
-  const usuarioAtual = usuarios.find(u => u.id === usuarioSelecionadoId) || usuarios[0];
-
+  // 1. Auth Listener
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (user) {
         setCurrentUser(user);
       } else {
         setCurrentUser(null);
+        setIsFirstLogin(false);
       }
       setLoadingAuth(false);
     });
     return () => unsubscribe();
   }, []);
 
+  // 2. Firestore Listener for Stock Items (`itens_estoque`)
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const unsub = onSnapshot(collection(db, 'itens_estoque'), async (snapshot) => {
+      if (snapshot.empty) {
+        // Seed initial items to Firestore if empty
+        console.log('Populating Firestore with initial inventory items...');
+        for (const item of INITIAL_ITENS) {
+          await addDoc(collection(db, 'itens_estoque'), item);
+        }
+      } else {
+        const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        setItensEstoque(docs);
+      }
+      setLoadingData(false);
+    }, (err) => {
+      console.error("Firestore itens_estoque Error:", err);
+      setLoadingData(false);
+    });
+
+    return () => unsub();
+  }, [currentUser]);
+
+  // 3. Firestore Listener for Users (`usuarios`)
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const unsub = onSnapshot(collection(db, 'usuarios'), async (snapshot) => {
+      if (snapshot.empty) {
+        console.log('Seeding Master Admin User to Firestore...');
+        const masterUser = {
+          nome: 'Angelo Dallagnol', 
+          email: 'grupodallax@gmail.com', 
+          funcao: 'ADMIN MASTER',
+          isMaster: true,
+          primeiroAcesso: false,
+          permissoes: {
+            dash_geral: 'full', dash_relatorios: 'full',
+            prod_ops: 'full', prod_corte: 'full', prod_costura: 'full', prod_testes: 'full', prod_cestos: 'full',
+            est_itens: 'full', est_lotes: 'full',
+            bom_modelos: 'full', bom_simulacao: 'full',
+            ven_clientes: 'full', ven_orcamentos: 'full'
+          }
+        };
+        const docRef = await addDoc(collection(db, 'usuarios'), masterUser);
+        setUsuarioSelecionadoId(docRef.id);
+      } else {
+        const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        setUsuarios(docs);
+        if (!usuarioSelecionadoId && docs.length > 0) {
+          setUsuarioSelecionadoId(docs[0].id);
+        }
+
+        // Check if logged-in user requires first login password change
+        const currentDoc = docs.find(u => u.email?.toLowerCase() === currentUser?.email?.toLowerCase());
+        if (currentDoc && currentDoc.primeiroAcesso) {
+          setIsFirstLogin(true);
+        }
+      }
+    }, (err) => {
+      console.error("Firestore usuarios Error:", err);
+    });
+
+    return () => unsub();
+  }, [currentUser]);
+
+  const usuarioAtual = usuarios.find(u => u.id === usuarioSelecionadoId) || usuarios[0] || {};
+
   const handleLogin = async (e) => {
     e.preventDefault();
     setAuthError('');
+
+    if (!loginPassword || loginPassword.trim() === '') {
+      setAuthError('Por favor, digite a sua senha de acesso.');
+      return;
+    }
+
     try {
       await signInWithEmailAndPassword(auth, loginEmail, loginPassword);
     } catch (err) {
-      // Allow demo login for Master Admin directly if Firebase auth user is not created yet
-      if (loginEmail === 'grupodallax@gmail.com') {
-        setCurrentUser({ email: 'grupodallax@gmail.com', displayName: 'Angelo Dallagnol (Admin Master)' });
+      console.error("Erro no Auth Firebase:", err.code, err.message);
+      if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
+        setAuthError('E-mail ou senha temporária incorretos.');
+      } else if (err.code === 'auth/too-many-requests') {
+        setAuthError('Muitas tentativas malsucedidas. Tente novamente mais tarde.');
       } else {
-        setAuthError('E-mail ou senha incorretos.');
+        setAuthError('Erro na autenticação: ' + (err.message || 'Verifique suas credenciais.'));
       }
+    }
+  };
+
+  const handleCreateUserWithTempPassword = async (e) => {
+    e.preventDefault();
+    if (!novoUsuario.nome || !novoUsuario.email || !novoUsuario.senhaTemporaria) return;
+
+    try {
+      const userObj = {
+        nome: novoUsuario.nome,
+        email: novoUsuario.email,
+        funcao: novoUsuario.funcao,
+        isMaster: false,
+        primeiroAcesso: true,
+        senhaTemporaria: novoUsuario.senhaTemporaria,
+        permissoes: {
+          dash_geral: 'read', dash_relatorios: 'none',
+          prod_ops: 'read', prod_corte: 'none', prod_costura: 'none', prod_testes: 'none', prod_cestos: 'none',
+          est_itens: 'read', est_lotes: 'none',
+          bom_modelos: 'read', bom_simulacao: 'none',
+          ven_clientes: 'none', ven_orcamentos: 'none'
+        }
+      };
+
+      await addDoc(collection(db, 'usuarios'), userObj);
+
+      setNovoUsuario({
+        nome: '',
+        email: '',
+        funcao: 'Operador de Fábrica',
+        senhaTemporaria: 'Temp1234!'
+      });
+      setModalNovoUsuario(false);
+    } catch (err) {
+      console.error("Erro ao salvar usuário no Firestore:", err);
+      alert("Erro ao salvar usuário no banco de dados.");
+    }
+  };
+
+  const handleCreateItemEstoque = async (e) => {
+    e.preventDefault();
+    if (!novoItemForm.codigo || !novoItemForm.nome) return;
+
+    setSavingItem(true);
+    try {
+      const qtd = Number(novoItemForm.qtdInicial) || 0;
+      const itemObj = {
+        codigo: novoItemForm.codigo,
+        nome: novoItemForm.nome,
+        categoria: novoItemForm.categoria,
+        unidade: novoItemForm.unidade,
+        quantidadeTotal: qtd,
+        estoqueMinimo: Number(novoItemForm.estoqueMinimo),
+        estoqueMaximo: Number(novoItemForm.estoqueMaximo),
+        localizacao: novoItemForm.localizacao,
+        lotes: qtd > 0 ? [{
+          numLote: novoItemForm.loteInicial || 'LT-2026-01',
+          qtd: qtd,
+          dataEntrada: new Date().toLocaleDateString('pt-BR'),
+          fornecedor: novoItemForm.fornecedorInicial || 'Fornecedor Padrão'
+        }] : []
+      };
+
+      // Persist directly to Firestore!
+      await addDoc(collection(db, 'itens_estoque'), itemObj);
+
+      setModalNovoItem(false);
+      setNovoItemForm({
+        codigo: '',
+        nome: '',
+        categoria: 'Tecidos & Envelopes',
+        unidade: 'Metros',
+        estoqueMinimo: 100,
+        estoqueMaximo: 1000,
+        localizacao: 'Galpão A',
+        qtdInicial: 0,
+        loteInicial: 'LT-2026-01',
+        fornecedorInicial: 'Fornecedor Exemplo'
+      });
+    } catch (err) {
+      console.error("Erro ao criar item no Firestore:", err);
+      alert("Erro ao salvar item no banco de dados.");
+    } finally {
+      setSavingItem(false);
+    }
+  };
+
+  const handleAddLoteEntrada = async (e) => {
+    e.preventDefault();
+    if (!itemSelecionadoLote || !novoLoteForm.numLote || novoLoteForm.qtd <= 0) return;
+
+    setSavingItem(true);
+    try {
+      const qtdNova = Number(novoLoteForm.qtd);
+      const novoLote = {
+        numLote: novoLoteForm.numLote,
+        qtd: qtdNova,
+        dataEntrada: novoLoteForm.dataEntrada,
+        fornecedor: novoLoteForm.fornecedor
+      };
+
+      const itemRef = doc(db, 'itens_estoque', itemSelecionadoLote.id);
+      const novaQtdTotal = (itemSelecionadoLote.quantidadeTotal || 0) + qtdNova;
+      const lotesAtualizados = [novoLote, ...(itemSelecionadoLote.lotes || [])];
+
+      // Update document in Firestore
+      await updateDoc(itemRef, {
+        quantidadeTotal: novaQtdTotal,
+        lotes: lotesAtualizados
+      });
+
+      setModalEntradaLote(false);
+      setNovoLoteForm({ numLote: '', qtd: 0, fornecedor: '', dataEntrada: new Date().toLocaleDateString('pt-BR') });
+    } catch (err) {
+      console.error("Erro ao dar entrada no lote:", err);
+      alert("Erro ao registrar entrada de lote no banco de dados.");
+    } finally {
+      setSavingItem(false);
+    }
+  };
+
+  const handleUpdateFirstPassword = async (e) => {
+    e.preventDefault();
+    setResetError('');
+    setResetSuccess('');
+
+    if (newPassword.length < 6) {
+      setResetError('A nova senha deve ter no mínimo 6 caracteres.');
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setResetError('As senhas não coincidem.');
+      return;
+    }
+
+    try {
+      if (auth.currentUser) {
+        await updatePassword(auth.currentUser, newPassword);
+      }
+      
+      const foundUser = usuarios.find(u => u.email.toLowerCase() === currentUser?.email?.toLowerCase());
+      if (foundUser) {
+        await updateDoc(doc(db, 'usuarios', foundUser.id), {
+          primeiroAcesso: false,
+          senhaTemporaria: null
+        });
+      }
+
+      setResetSuccess('Senha definitiva salva com sucesso!');
+      setTimeout(() => {
+        setIsFirstLogin(false);
+      }, 1200);
+    } catch (err) {
+      console.error(err);
+      setResetError('Erro ao atualizar a senha: ' + err.message);
     }
   };
 
   const handleLogout = async () => {
     await signOut(auth);
     setCurrentUser(null);
+    setIsFirstLogin(false);
   };
 
   const toggleAccordion = (modId) => {
     setModulosAbertos(prev => ({ ...prev, [modId]: !prev[modId] }));
   };
 
-  const setSubmoduloLevel = (subId, level) => {
-    setUsuarios(usuarios.map(u => {
-      if (u.id === usuarioSelecionadoId) {
-        return {
-          ...u,
-          permissoes: {
-            ...u.permissoes,
-            [subId]: level
-          }
+  const setSubmoduloLevel = async (subId, level) => {
+    if (!usuarioSelecionadoId) return;
+
+    try {
+      const userRef = doc(db, 'usuarios', usuarioSelecionadoId);
+      const targetUser = usuarios.find(u => u.id === usuarioSelecionadoId);
+      if (targetUser) {
+        const novasPermissoes = {
+          ...(targetUser.permissoes || {}),
+          [subId]: level
         };
+        await updateDoc(userRef, { permissoes: novasPermissoes });
       }
-      return u;
-    }));
+    } catch (err) {
+      console.error("Erro ao atualizar permissão no Firestore:", err);
+    }
   };
+
+  // Filtered Stock Items
+  const itensEstoqueFiltrados = itensEstoque.filter(item => {
+    const matchBusca = (item.nome || '').toLowerCase().includes(buscaEstoque.toLowerCase()) || 
+                       (item.codigo || '').toLowerCase().includes(buscaEstoque.toLowerCase()) ||
+                       (item.localizacao || '').toLowerCase().includes(buscaEstoque.toLowerCase());
+    const matchCat = categoriaFiltro === 'todos' || item.categoria === categoriaFiltro;
+    return matchBusca && matchCat;
+  });
+
+  const bomAtual = bomModelos.find(b => b.id === bomSelecionadoId) || bomModelos[0];
 
   if (loadingAuth) {
     return (
@@ -245,6 +656,7 @@ function App() {
                 <KeyRound size={18} color="#94a3b8" style={{ position: 'absolute', left: '12px', top: '12px' }} />
                 <input 
                   type="password" 
+                  required
                   placeholder="••••••••"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
@@ -325,8 +737,15 @@ function App() {
             className={`nav-item ${activeTab === 'estoque' ? 'active' : ''}`}
             onClick={() => setActiveTab('estoque')}
           >
-            <Package size={18} />
-            <span>Estoque de Tecidos</span>
+            <Boxes size={18} />
+            <span>Estoque de Itens & Lotes</span>
+          </div>
+          <div 
+            className={`nav-item ${activeTab === 'bom' ? 'active' : ''}`}
+            onClick={() => setActiveTab('bom')}
+          >
+            <Layers size={18} />
+            <span>Estrutura BOM (Engenharia)</span>
           </div>
           <div 
             className={`nav-item ${activeTab === 'usuarios' ? 'active' : ''}`}
@@ -373,15 +792,16 @@ function App() {
             <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>
               {activeTab === 'dashboard' && 'Painel Geral de Controle'}
               {activeTab === 'producao' && 'Gestão de Produção'}
-              {activeTab === 'estoque' && 'Estoque & Matéria-Prima'}
+              {activeTab === 'estoque' && 'Gestão de Estoque de Itens & Lotes'}
+              {activeTab === 'bom' && 'Estrutura BOM de Engenharia (Bill of Materials)'}
               {activeTab === 'usuarios' && 'Estrutura de Acessos em Cascata (Módulos & Submódulos)'}
             </h1>
             <p style={{ color: '#94a3b8', fontSize: '0.9rem' }}>ERP Fábrica de Balões de Ar Quente - Golfier Balloons</p>
           </div>
           <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-            <div className="firebase-badge" style={{ background: 'rgba(245, 158, 11, 0.15)', borderColor: 'rgba(245, 158, 11, 0.4)', color: '#fbbf24' }}>
-              <Crown size={16} />
-              ADMIN MASTER: grupodallax@gmail.com
+            <div className="firebase-badge" style={{ background: 'rgba(16, 185, 129, 0.15)', borderColor: 'rgba(16, 185, 129, 0.4)', color: '#34d399' }}>
+              <CheckCircle2 size={16} />
+              Firestore Live Linked • erp-golfier-balloons
             </div>
           </div>
         </header>
@@ -400,29 +820,263 @@ function App() {
 
               <div className="stat-card">
                 <div>
-                  <div className="stat-label">Tecido Nylon Ripstop</div>
-                  <div className="stat-val" style={{ color: '#f59e0b' }}>4.850 metros</div>
+                  <div className="stat-label">Itens Cadastrados</div>
+                  <div className="stat-val" style={{ color: '#f59e0b' }}>{itensEstoque.length} Tipos</div>
                 </div>
-                <Package size={32} color="#f59e0b" opacity={0.6} />
+                <Boxes size={32} color="#f59e0b" opacity={0.6} />
               </div>
 
               <div className="stat-card">
                 <div>
-                  <div className="stat-label">Testes de Inflagem Hoje</div>
-                  <div className="stat-val" style={{ color: '#a855f7' }}>3 Testes</div>
+                  <div className="stat-label">Alerta Estoque Mínimo</div>
+                  <div className="stat-val" style={{ color: '#ef4444' }}>
+                    {itensEstoque.filter(i => (i.quantidadeTotal || 0) <= (i.estoqueMinimo || 0)).length} Itens Críticos
+                  </div>
                 </div>
-                <Flame size={32} color="#a855f7" opacity={0.6} />
+                <AlertTriangle size={32} color="#ef4444" opacity={0.6} />
               </div>
 
               <div className="stat-card">
                 <div>
-                  <div className="stat-label">Usuários Cadastrados</div>
-                  <div className="stat-val" style={{ color: '#10b981' }}>{usuarios.length} Usuários</div>
+                  <div className="stat-label">Estruturas BOM</div>
+                  <div className="stat-val" style={{ color: '#10b981' }}>{bomModelos.length} Modelos</div>
                 </div>
-                <Users size={32} color="#10b981" opacity={0.6} />
+                <Layers size={32} color="#10b981" opacity={0.6} />
               </div>
             </section>
           </>
+        )}
+
+        {/* TAB: ESTOQUE DE ITENS & LOTES */}
+        {activeTab === 'estoque' && (
+          <section className="card-panel">
+            <div className="panel-header" style={{ marginBottom: '1.5rem' }}>
+              <div>
+                <h2 style={{ fontSize: '1.2rem', fontWeight: '600' }}>Catálogo de Itens & Rastreio de Lotes (Firestore Vivo)</h2>
+                <p style={{ fontSize: '0.85rem', color: '#94a3b8' }}>Controle de matéria-prima, tecidos, cabos, maçaricos e válvulas salvo em tempo real</p>
+              </div>
+              <button 
+                onClick={() => setModalNovoItem(true)}
+                style={{
+                  background: '#3b82f6',
+                  color: '#fff',
+                  border: 'none',
+                  padding: '0.69rem 1.2rem',
+                  borderRadius: '8px',
+                  fontWeight: 'bold',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <Plus size={18} /> Cadastrar Novo Item
+              </button>
+            </div>
+
+            {/* Filtros e Busca */}
+            <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
+              <div style={{ flex: 1, minWidth: '280px', position: 'relative' }}>
+                <Search size={18} color="#94a3b8" style={{ position: 'absolute', left: '12px', top: '12px' }} />
+                <input 
+                  type="text" 
+                  placeholder="Pesquisar por nome do item, código ou localização..."
+                  value={buscaEstoque}
+                  onChange={(e) => setBuscaEstoque(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '0.65rem 0.65rem 0.65rem 2.5rem',
+                    borderRadius: '8px',
+                    background: '#0f172a',
+                    border: '1px solid #334155',
+                    color: '#fff'
+                  }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Filter size={18} color="#94a3b8" />
+                <select 
+                  value={categoriaFiltro}
+                  onChange={(e) => setCategoriaFiltro(e.target.value)}
+                  style={{
+                    padding: '0.65rem 1rem',
+                    borderRadius: '8px',
+                    background: '#0f172a',
+                    border: '1px solid #334155',
+                    color: '#fff'
+                  }}
+                >
+                  <option value="todos">Todas as Categorias</option>
+                  <option value="Tecidos & Envelopes">Tecidos & Envelopes</option>
+                  <option value="Cabos & Cargas">Cabos & Cargas</option>
+                  <option value="Queimadores & Válvulas">Queimadores & Válvulas</option>
+                  <option value="Cestos & Estruturas">Cestos & Estruturas</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Tabela de Itens */}
+            <table className="op-table">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Item / Descrição</th>
+                  <th>Categoria</th>
+                  <th>Saldo Atual</th>
+                  <th>Mínimo / Máximo</th>
+                  <th>Localização</th>
+                  <th>Lotes Ativos</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {itensEstoqueFiltrados.map((item) => {
+                  const isCritico = (item.quantidadeTotal || 0) <= (item.estoqueMinimo || 0);
+                  return (
+                    <tr key={item.id} style={{ background: isCritico ? 'rgba(239, 68, 68, 0.05)' : 'transparent' }}>
+                      <td style={{ fontWeight: 'bold', color: '#3b82f6' }}>{item.codigo}</td>
+                      <td>
+                        <div style={{ fontWeight: '600' }}>{item.nome}</div>
+                      </td>
+                      <td>
+                        <span style={{ fontSize: '0.8rem', background: '#0f172a', padding: '0.3rem 0.6rem', borderRadius: '6px', border: '1px solid #334155', color: '#94a3b8' }}>
+                          {item.categoria}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 'bold', fontSize: '1rem', color: isCritico ? '#ef4444' : '#34d399', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                          {(item.quantidadeTotal || 0).toLocaleString('pt-BR')} {item.unidade}
+                          {isCritico && <AlertTriangle size={16} color="#ef4444" title="Estoque Crítico!" />}
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ fontSize: '0.85rem', color: '#94a3b8' }}>
+                          Mín: <strong style={{ color: '#ef4444' }}>{item.estoqueMinimo}</strong> | Máx: <strong style={{ color: '#3b82f6' }}>{item.estoqueMaximo}</strong>
+                        </div>
+                      </td>
+                      <td style={{ color: '#cbd5e1', fontSize: '0.85rem' }}>{item.localizacao}</td>
+                      <td>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                          {(item.lotes || []).map((lote, idx) => (
+                            <span key={idx} style={{ fontSize: '0.75rem', color: '#f59e0b', background: 'rgba(245, 158, 11, 0.1)', padding: '0.15rem 0.4rem', borderRadius: '4px' }}>
+                              {lote.numLote} ({lote.qtd} {item.unidade})
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td>
+                        <button 
+                          onClick={() => { setItemSelecionadoLote(item); setModalEntradaLote(true); }}
+                          style={{
+                            background: 'rgba(59, 130, 246, 0.15)',
+                            border: '1px solid rgba(59, 130, 246, 0.4)',
+                            color: '#60a5fa',
+                            padding: '0.35rem 0.7rem',
+                            borderRadius: '6px',
+                            fontSize: '0.75rem',
+                            fontWeight: 'bold',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.3rem'
+                          }}
+                        >
+                          <ArrowDownLeft size={14} /> Entrar Lote
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        {/* TAB: ESTRUTURA BOM (BILL OF MATERIALS) */}
+        {activeTab === 'bom' && (
+          <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '1.5rem' }}>
+            {/* Lista de Modelos de Balão */}
+            <div className="card-panel" style={{ padding: '1.25rem' }}>
+              <h3 style={{ fontSize: '1rem', fontWeight: 'bold', marginBottom: '1rem' }}>Modelos de Balão (BOM)</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {bomModelos.map((bom) => (
+                  <div 
+                    key={bom.id}
+                    onClick={() => setBomSelecionadoId(bom.id)}
+                    style={{
+                      padding: '1rem',
+                      borderRadius: '10px',
+                      background: bom.id === bomSelecionadoId ? 'rgba(59, 130, 246, 0.15)' : '#0f172a',
+                      border: '1px solid ' + (bom.id === bomSelecionadoId ? '#3b82f6' : '#334155'),
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease'
+                    }}
+                  >
+                    <div style={{ fontWeight: 'bold', fontSize: '0.95rem', color: bom.id === bomSelecionadoId ? '#60a5fa' : '#fff' }}>
+                      {bom.nomeModelo}
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '0.3rem' }}>
+                      {bom.itensRequeridos.length} Itens Estruturais
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Detalhes da Estrutura BOM e Viabilidade */}
+            <div className="card-panel">
+              <div className="panel-header" style={{ borderBottom: '1px solid #334155', paddingBottom: '1rem' }}>
+                <div>
+                  <h2 style={{ fontSize: '1.2rem', fontWeight: '600' }}>{bomAtual.nomeModelo}</h2>
+                  <p style={{ fontSize: '0.85rem', color: '#94a3b8' }}>Lista técnica de matérias-primas e insumos necessários por unidade fabricada</p>
+                </div>
+              </div>
+
+              <div style={{ marginTop: '1.5rem' }}>
+                <table className="op-table">
+                  <thead>
+                    <tr>
+                      <th>Código Item</th>
+                      <th>Insumo / Matéria-Prima</th>
+                      <th>Qtd Necessária (1 Balão)</th>
+                      <th>Saldo Atual (Firestore)</th>
+                      <th>Status de Viabilidade</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bomAtual.itensRequeridos.map((req) => {
+                      const itemNoEstoque = itensEstoque.find(i => i.codigo === req.codigo);
+                      const saldoAtual = itemNoEstoque ? itemNoEstoque.quantidadeTotal : 0;
+                      const possivelFabricar = saldoAtual >= req.qtdNecessaria;
+
+                      return (
+                        <tr key={req.codigo}>
+                          <td style={{ fontWeight: 'bold', color: '#3b82f6' }}>{req.codigo}</td>
+                          <td style={{ fontWeight: '600' }}>{req.nome}</td>
+                          <td style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>{req.qtdNecessaria} {req.unidade}</td>
+                          <td style={{ color: possivelFabricar ? '#34d399' : '#ef4444', fontWeight: 'bold' }}>
+                            {saldoAtual.toLocaleString('pt-BR')} {req.unidade}
+                          </td>
+                          <td>
+                            {possivelFabricar ? (
+                              <span className="status-pill status-pronto" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                                <CheckCircle2 size={12} /> Disponível em Estoque
+                              </span>
+                            ) : (
+                              <span className="status-pill" style={{ background: 'rgba(239, 68, 68, 0.2)', color: '#ef4444', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                                <AlertTriangle size={12} /> Comprar Faltante ({req.qtdNecessaria - saldoAtual} {req.unidade})
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* TAB: PERMISSÕES EM CASCATA */}
@@ -431,8 +1085,27 @@ function App() {
             {/* Lista de Usuários Lateral */}
             <div className="card-panel" style={{ padding: '1.25rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                <h3 style={{ fontSize: '1rem', fontWeight: 'bold' }}>Selecione o Usuário</h3>
+                <h3 style={{ fontSize: '1rem', fontWeight: 'bold' }}>Usuários ERP</h3>
+                <button 
+                  onClick={() => setModalNovoUsuario(true)}
+                  style={{
+                    background: '#3b82f6',
+                    color: '#fff',
+                    border: 'none',
+                    padding: '0.4rem 0.6rem',
+                    borderRadius: '6px',
+                    fontSize: '0.75rem',
+                    fontWeight: 'bold',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.3rem'
+                  }}
+                >
+                  <UserPlus size={14} /> Novo
+                </button>
               </div>
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                 {usuarios.map((u) => (
                   <div 
@@ -451,7 +1124,9 @@ function App() {
                       {u.isMaster && <Crown size={14} color="#f59e0b" />}
                       {u.nome}
                     </div>
-                    <div style={{ fontSize: '0.75rem', color: u.isMaster ? '#f59e0b' : '#94a3b8', marginTop: '0.2rem', fontWeight: u.isMaster ? 'bold' : 'normal' }}>{u.funcao}</div>
+                    <div style={{ fontSize: '0.75rem', color: u.isMaster ? '#f59e0b' : '#94a3b8', marginTop: '0.2rem' }}>
+                      {u.funcao} {u.primeiroAcesso && <span style={{ color: '#f59e0b', fontStyle: 'italic' }}>• (Senha Temp.)</span>}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -463,7 +1138,7 @@ function App() {
                 <div>
                   <h2 style={{ fontSize: '1.2rem', fontWeight: '600' }}>Matriz de Permissões em Cascata</h2>
                   <p style={{ fontSize: '0.85rem', color: '#94a3b8' }}>
-                    Editando acessos de: <strong style={{ color: '#3b82f6' }}>{usuarioAtual.nome}</strong> ({usuarioAtual.funcao})
+                    Editando acessos de: <strong style={{ color: '#3b82f6' }}>{usuarioAtual.nome || 'Carregando...'}</strong> ({usuarioAtual.funcao})
                   </p>
                 </div>
               </div>
@@ -506,7 +1181,7 @@ function App() {
                     {modulosAbertos[mod.id] && (
                       <div style={{ padding: '0.75rem 1rem 1rem 2.5rem', display: 'flex', flexDirection: 'column', gap: '0.75rem', background: '#0f172a' }}>
                         {mod.submodulos.map((sub) => {
-                          const level = usuarioAtual.permissoes[sub.id] || 'none';
+                          const level = (usuarioAtual.permissoes && usuarioAtual.permissoes[sub.id]) || 'none';
                           return (
                             <div 
                               key={sub.id}
@@ -583,12 +1258,380 @@ function App() {
             </div>
           </div>
         )}
+
+        {/* MODAL NOVO ITEM DE ESTOQUE */}
+        {modalNovoItem && (
+          <div style={{
+            position: 'fixed',
+            top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0,0,0,0.75)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 1000
+          }}>
+            <div style={{
+              background: '#1e293b',
+              border: '1px solid #334155',
+              padding: '2rem',
+              borderRadius: '14px',
+              width: '500px',
+              color: '#fff'
+            }}>
+              <h3 style={{ fontSize: '1.2rem', marginBottom: '1rem', fontWeight: 'bold' }}>Cadastrar Novo Item no Estoque</h3>
+              <form onSubmit={handleCreateItemEstoque} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '1rem' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Código Item</label>
+                    <input 
+                      type="text" required placeholder="TEC-01"
+                      value={novoItemForm.codigo}
+                      onChange={(e) => setNovoItemForm({ ...novoItemForm, codigo: e.target.value })}
+                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Nome / Descrição</label>
+                    <input 
+                      type="text" required placeholder="Ex: Tecido Ripstop 40D"
+                      value={novoItemForm.nome}
+                      onChange={(e) => setNovoItemForm({ ...novoItemForm, nome: e.target.value })}
+                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Categoria</label>
+                    <select 
+                      value={novoItemForm.categoria}
+                      onChange={(e) => setNovoItemForm({ ...novoItemForm, categoria: e.target.value })}
+                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                    >
+                      <option value="Tecidos & Envelopes">Tecidos & Envelopes</option>
+                      <option value="Cabos & Cargas">Cabos & Cargas</option>
+                      <option value="Queimadores & Válvulas">Queimadores & Válvulas</option>
+                      <option value="Cestos & Estruturas">Cestos & Estruturas</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Unidade de Medida</label>
+                    <select 
+                      value={novoItemForm.unidade}
+                      onChange={(e) => setNovoItemForm({ ...novoItemForm, unidade: e.target.value })}
+                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                    >
+                      <option value="Metros">Metros</option>
+                      <option value="Unidades">Unidades</option>
+                      <option value="Kits">Kits</option>
+                      <option value="Kg">Kg</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#ef4444', marginBottom: '0.3rem' }}>Estoque Mínimo</label>
+                    <input 
+                      type="number" required
+                      value={novoItemForm.estoqueMinimo}
+                      onChange={(e) => setNovoItemForm({ ...novoItemForm, estoqueMinimo: e.target.value })}
+                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #ef4444', color: '#fff' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#3b82f6', marginBottom: '0.3rem' }}>Estoque Máximo</label>
+                    <input 
+                      type="number" required
+                      value={novoItemForm.estoqueMaximo}
+                      onChange={(e) => setNovoItemForm({ ...novoItemForm, estoqueMaximo: e.target.value })}
+                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #3b82f6', color: '#fff' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Localização</label>
+                    <input 
+                      type="text" placeholder="A-01"
+                      value={novoItemForm.localizacao}
+                      onChange={(e) => setNovoItemForm({ ...novoItemForm, localizacao: e.target.value })}
+                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', marginTop: '1rem' }}>
+                  <button 
+                    type="button" 
+                    onClick={() => setModalNovoItem(false)}
+                    style={{ padding: '0.6rem 1rem', background: 'transparent', border: '1px solid #334155', color: '#fff', borderRadius: '6px', cursor: 'pointer' }}
+                  >
+                    Cancelar
+                  </button>
+                  <button 
+                    type="submit"
+                    disabled={savingItem}
+                    style={{ padding: '0.6rem 1rem', background: '#3b82f6', border: 'none', color: '#fff', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
+                  >
+                    {savingItem ? 'Salvando...' : 'Salvar Item'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL ENTRADA DE LOTE */}
+        {modalEntradaLote && itemSelecionadoLote && (
+          <div style={{
+            position: 'fixed',
+            top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0,0,0,0.75)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 1000
+          }}>
+            <div style={{
+              background: '#1e293b',
+              border: '1px solid #334155',
+              padding: '2rem',
+              borderRadius: '14px',
+              width: '420px',
+              color: '#fff'
+            }}>
+              <h3 style={{ fontSize: '1.15rem', marginBottom: '0.3rem', fontWeight: 'bold' }}>Entrada de Lote de Estoque</h3>
+              <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginBottom: '1.2rem' }}>Item: <strong style={{ color: '#3b82f6' }}>{itemSelecionadoLote.nome}</strong></p>
+
+              <form onSubmit={handleAddLoteEntrada} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Número do Lote</label>
+                  <input 
+                    type="text" required placeholder="LT-2026-X"
+                    value={novoLoteForm.numLote}
+                    onChange={(e) => setNovoLoteForm({ ...novoLoteForm, numLote: e.target.value })}
+                    style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Quantidade Entrando ({itemSelecionadoLote.unidade})</label>
+                  <input 
+                    type="number" required min="1"
+                    value={novoLoteForm.qtd}
+                    onChange={(e) => setNovoLoteForm({ ...novoLoteForm, qtd: e.target.value })}
+                    style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Fornecedor</label>
+                  <input 
+                    type="text" required placeholder="Nome do fabricante ou distribuidor"
+                    value={novoLoteForm.fornecedor}
+                    onChange={(e) => setNovoLoteForm({ ...novoLoteForm, fornecedor: e.target.value })}
+                    style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', marginTop: '1rem' }}>
+                  <button 
+                    type="button" 
+                    onClick={() => setModalEntradaLote(false)}
+                    style={{ padding: '0.6rem 1rem', background: 'transparent', border: '1px solid #334155', color: '#fff', borderRadius: '6px', cursor: 'pointer' }}
+                  >
+                    Cancelar
+                  </button>
+                  <button 
+                    type="submit" 
+                    disabled={savingItem}
+                    style={{ padding: '0.6rem 1rem', background: '#10b981', border: 'none', color: '#fff', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
+                  >
+                    {savingItem ? 'Gravando...' : 'Registrar Entrada'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL CADASTRAR USUÁRIO */}
+        {modalNovoUsuario && (
+          <div style={{
+            position: 'fixed',
+            top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0,0,0,0.75)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 1000
+          }}>
+            <div style={{
+              background: '#1e293b',
+              border: '1px solid #334155',
+              padding: '2rem',
+              borderRadius: '14px',
+              width: '450px',
+              color: '#fff'
+            }}>
+              <h3 style={{ fontSize: '1.2rem', marginBottom: '0.3rem', fontWeight: 'bold' }}>Cadastrar Novo Usuário</h3>
+              <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginBottom: '1.2rem' }}>O usuário receberá um login e senha temporária para definir a definitiva no 1º acesso.</p>
+
+              <form onSubmit={handleCreateUserWithTempPassword} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Nome Completo</label>
+                  <input 
+                    type="text" 
+                    required
+                    value={novoUsuario.nome}
+                    onChange={(e) => setNovoUsuario({ ...novoUsuario, nome: e.target.value })}
+                    style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>E-mail de Acesso</label>
+                  <input 
+                    type="email" 
+                    required
+                    value={novoUsuario.email}
+                    onChange={(e) => setNovoUsuario({ ...novoUsuario, email: e.target.value })}
+                    style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Função no ERP</label>
+                  <select 
+                    value={novoUsuario.funcao}
+                    onChange={(e) => setNovoUsuario({ ...novoUsuario, funcao: e.target.value })}
+                    style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                  >
+                    <option value="Gerente de Produção">Gerente de Produção</option>
+                    <option value="Operador de Fábrica">Operador de Fábrica</option>
+                    <option value="Inspetor de Qualidade">Inspetor de Qualidade</option>
+                    <option value="Vendedor">Vendedor</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Senha Temporária Gerada</label>
+                  <div style={{ position: 'relative' }}>
+                    <Key size={16} color="#f59e0b" style={{ position: 'absolute', left: '10px', top: '10px' }} />
+                    <input 
+                      type="text" 
+                      required
+                      value={novoUsuario.senhaTemporaria}
+                      onChange={(e) => setNovoUsuario({ ...novoUsuario, senhaTemporaria: e.target.value })}
+                      style={{ width: '100%', padding: '0.6rem 0.6rem 0.6rem 2.3rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#f59e0b', fontWeight: 'bold' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', marginTop: '1rem' }}>
+                  <button 
+                    type="button" 
+                    onClick={() => setModalNovoUsuario(false)}
+                    style={{ padding: '0.6rem 1rem', background: 'transparent', border: '1px solid #334155', color: '#fff', borderRadius: '6px', cursor: 'pointer' }}
+                  >
+                    Cancelar
+                  </button>
+                  <button 
+                    type="submit" 
+                    style={{ padding: '0.6rem 1rem', background: '#3b82f6', border: 'none', color: '#fff', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
+                  >
+                    Cadastrar Usuário
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL OBRIGATÓRIO: PRIMEIRO ACESSO - DEFINIR SENHA DEFINITIVA */}
+        {isFirstLogin && (
+          <div style={{
+            position: 'fixed',
+            top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(15, 23, 42, 0.95)',
+            backdropFilter: 'blur(10px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 2000
+          }}>
+            <div style={{
+              background: '#1e293b',
+              border: '1px solid #f59e0b',
+              padding: '2.5rem',
+              borderRadius: '16px',
+              width: '420px',
+              color: '#fff',
+              boxShadow: '0 0 30px rgba(245, 158, 11, 0.2)',
+              textAlign: 'center'
+            }}>
+              <div style={{ width: '50px', height: '50px', background: 'rgba(245, 158, 11, 0.15)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1rem auto' }}>
+                <Key size={26} color="#f59e0b" />
+              </div>
+
+              <h3 style={{ fontSize: '1.3rem', fontWeight: 'bold', marginBottom: '0.3rem' }}>Primeiro Acesso ao ERP</h3>
+              <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+                Você entrou com uma senha temporária. Por motivos de segurança, defina sua nova senha definitiva agora.
+              </p>
+
+              {resetError && (
+                <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid #ef4444', color: '#f87171', padding: '0.6rem', borderRadius: '8px', fontSize: '0.85rem', marginBottom: '1rem' }}>
+                  {resetError}
+                </div>
+              )}
+
+              {resetSuccess && (
+                <div style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid #10b981', color: '#34d399', padding: '0.6rem', borderRadius: '8px', fontSize: '0.85rem', marginBottom: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}>
+                  <CheckCircle2 size={16} />
+                  {resetSuccess}
+                </div>
+              )}
+
+              <form onSubmit={handleUpdateFirstPassword} style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem', textAlign: 'left' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Nova Senha (mín. 6 caracteres)</label>
+                  <input 
+                    type="password" 
+                    required
+                    placeholder="Sua nova senha pessoal"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    style={{ width: '100%', padding: '0.7rem', borderRadius: '8px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Confirme a Nova Senha</label>
+                  <input 
+                    type="password" 
+                    required
+                    placeholder="Repita a nova senha"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    style={{ width: '100%', padding: '0.7rem', borderRadius: '8px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                  />
+                </div>
+
+                <button 
+                  type="submit"
+                  style={{ 
+                    background: '#f59e0b', 
+                    color: '#0f172a', 
+                    border: 'none', 
+                    padding: '0.8rem', 
+                    borderRadius: '8px', 
+                    fontWeight: 'bold', 
+                    fontSize: '0.95rem',
+                    cursor: 'pointer',
+                    marginTop: '0.5rem'
+                  }}
+                >
+                  Salvar Nova Senha e Continuar
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );
 }
 
 export default App;
-
-
-
