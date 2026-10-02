@@ -2972,6 +2972,11 @@ function App() {
                       type="text" placeholder="A-01"
                       value={novoItemForm.localizacao}
                       onChange={(e) => setNovoItemForm({ ...novoItemForm, localizacao: e.target.value })}
+                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                    />
+                  </div>
+                </div>
+
                 <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', marginTop: '1rem' }}>
                   <button 
                     type="button" 
