@@ -38,7 +38,7 @@ import {
   PauseCircle,
   ArrowRight,
   Wrench,
-  ClipBoard,
+  ClipboardList,
   CheckSquare,
   Activity
 } from 'lucide-react';
