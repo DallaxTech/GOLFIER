@@ -28,7 +28,9 @@ import {
   ArrowDownLeft,
   FileText,
   Boxes,
-  PieChart
+  PieChart,
+  PlusCircle,
+  Component
 } from 'lucide-react';
 import { auth, db } from './firebase';
 import { 
@@ -133,6 +135,63 @@ const INITIAL_ITENS = [
   }
 ];
 
+const INITIAL_BOMS = [
+  {
+    nomeModelo: 'Balão N-90 Ripstop Standard (2.500m³)',
+    categoria: 'Balões Esportivos',
+    etapas: [
+      {
+        nomeEtapa: '1. Corte do Envelope',
+        consumiveis: [
+          { codigo: 'TEC-NYL-01', nome: 'Tecido Nylon Ripstop 40D Resinado', qtdNecessaria: 950, unidade: 'Metros' },
+          { codigo: 'TEC-NOMEX-02', nome: 'Tecido Nomex Anti-Chama (Boca do Balão)', qtdNecessaria: 65, unidade: 'Metros' }
+        ]
+      },
+      {
+        nomeEtapa: '2. Costura e Cordoaria',
+        consumiveis: [
+          { codigo: 'CAB-KEV-08', nome: 'Cabo de Kevlar Aeronáutico 4mm', qtdNecessaria: 180, unidade: 'Metros' }
+        ]
+      },
+      {
+        nomeEtapa: '3. Montagem do Cesto & Queimador',
+        consumiveis: [
+          { codigo: 'QUEIM-DBL-01', nome: 'Maçarico / Queimador Duplo Inox High-Output', qtdNecessaria: 1, unidade: 'Unidades' },
+          { codigo: 'VALV-TOPO-03', nome: 'Válvula de Parachute de Desinsuflação', qtdNecessaria: 1, unidade: 'Kits' },
+          { codigo: 'CST-BAMBU-02', nome: 'Cesto de Junco & Bambu Reforçado', qtdNecessaria: 1, unidade: 'Unidades' }
+        ]
+      }
+    ]
+  },
+  {
+    nomeModelo: 'Balão N-105 Esportivo High Performance (3.000m³)',
+    categoria: 'Balões Esportivos',
+    etapas: [
+      {
+        nomeEtapa: '1. Corte do Envelope',
+        consumiveis: [
+          { codigo: 'TEC-NYL-01', nome: 'Tecido Nylon Ripstop 40D Resinado', qtdNecessaria: 1180, unidade: 'Metros' },
+          { codigo: 'TEC-NOMEX-02', nome: 'Tecido Nomex Anti-Chama (Boca do Balão)', qtdNecessaria: 80, unidade: 'Metros' }
+        ]
+      },
+      {
+        nomeEtapa: '2. Costura e Cordoaria',
+        consumiveis: [
+          { codigo: 'CAB-KEV-08', nome: 'Cabo de Kevlar Aeronáutico 4mm', qtdNecessaria: 220, unidade: 'Metros' }
+        ]
+      },
+      {
+        nomeEtapa: '3. Montagem do Cesto & Queimador',
+        consumiveis: [
+          { codigo: 'QUEIM-DBL-01', nome: 'Maçarico / Queimador Duplo Inox High-Output', qtdNecessaria: 1, unidade: 'Unidades' },
+          { codigo: 'VALV-TOPO-03', nome: 'Válvula de Parachute de Desinsuflação', qtdNecessaria: 1, unidade: 'Kits' },
+          { codigo: 'CST-BAMBU-02', nome: 'Cesto de Junco & Bambu Reforçado', qtdNecessaria: 1, unidade: 'Unidades' }
+        ]
+      }
+    ]
+  }
+];
+
 function App() {
   // Auth State
   const [currentUser, setCurrentUser] = useState(null);
@@ -152,6 +211,7 @@ function App() {
   
   // Real Firestore State
   const [itensEstoque, setItensEstoque] = useState([]);
+  const [bomModelos, setBomModelos] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
 
@@ -170,6 +230,7 @@ function App() {
   // Modal State
   const [modalNovoItem, setModalNovoItem] = useState(false);
   const [modalEntradaLote, setModalEntradaLote] = useState(false);
+  const [modalNovaBOM, setModalNovaBOM] = useState(false);
   const [itemSelecionadoLote, setItemSelecionadoLote] = useState(null);
   const [savingItem, setSavingItem] = useState(false);
 
@@ -193,37 +254,21 @@ function App() {
     dataEntrada: new Date().toLocaleDateString('pt-BR')
   });
 
-  // BOM (Bill of Materials) State por Modelo de Balão
-  const [bomModelos] = useState([
-    {
-      id: 'BOM-N90',
-      nomeModelo: 'Balão N-90 Ripstop Standard (2.500m³)',
-      categoria: 'Balões Esportivos',
-      itensRequeridos: [
-        { codigo: 'TEC-NYL-01', nome: 'Tecido Nylon Ripstop 40D Resinado', qtdNecessaria: 950, unidade: 'Metros' },
-        { codigo: 'TEC-NOMEX-02', nome: 'Tecido Nomex Anti-Chama (Boca do Balão)', qtdNecessaria: 65, unidade: 'Metros' },
-        { codigo: 'CAB-KEV-08', nome: 'Cabo de Kevlar Aeronáutico 4mm', qtdNecessaria: 180, unidade: 'Metros' },
-        { codigo: 'QUEIM-DBL-01', nome: 'Maçarico / Queimador Duplo Inox High-Output', qtdNecessaria: 1, unidade: 'Unidades' },
-        { codigo: 'VALV-TOPO-03', nome: 'Válvula de Parachute de Desinsuflação', qtdNecessaria: 1, unidade: 'Kits' },
-        { codigo: 'CST-BAMBU-02', nome: 'Cesto de Junco & Bambu Reforçado', qtdNecessaria: 1, unidade: 'Unidades' }
-      ]
-    },
-    {
-      id: 'BOM-N105',
-      nomeModelo: 'Balão N-105 Esportivo High Performance (3.000m³)',
-      categoria: 'Balões Esportivos',
-      itensRequeridos: [
-        { codigo: 'TEC-NYL-01', nome: 'Tecido Nylon Ripstop 40D Resinado', qtdNecessaria: 1180, unidade: 'Metros' },
-        { codigo: 'TEC-NOMEX-02', nome: 'Tecido Nomex Anti-Chama (Boca do Balão)', qtdNecessaria: 80, unidade: 'Metros' },
-        { codigo: 'CAB-KEV-08', nome: 'Cabo de Kevlar Aeronáutico 4mm', qtdNecessaria: 220, unidade: 'Metros' },
-        { codigo: 'QUEIM-DBL-01', nome: 'Maçarico / Queimador Duplo Inox High-Output', qtdNecessaria: 1, unidade: 'Unidades' },
-        { codigo: 'VALV-TOPO-03', nome: 'Válvula de Parachute de Desinsuflação', qtdNecessaria: 1, unidade: 'Kits' },
-        { codigo: 'CST-BAMBU-02', nome: 'Cesto de Junco & Bambu Reforçado', qtdNecessaria: 1, unidade: 'Unidades' }
-      ]
-    }
-  ]);
+  // State for Building New BOM Tree Structure (Etapas + Consumíveis)
+  const [novaBOMForm, setNovaBOMForm] = useState({
+    nomeModelo: '',
+    categoria: 'Balões Esportivos',
+    etapas: [
+      {
+        nomeEtapa: '1. Corte do Envelope',
+        consumiveis: [
+          { itemCodigo: '', qtdNecessaria: 1 }
+        ]
+      }
+    ]
+  });
 
-  const [bomSelecionadoId, setBomSelecionadoId] = useState('BOM-N90');
+  const [bomSelecionadoId, setBomSelecionadoId] = useState(null);
 
   // Hierarchical Modules Structure (Cascading)
   const modulosTree = [
@@ -304,7 +349,6 @@ function App() {
 
     const unsub = onSnapshot(collection(db, 'itens_estoque'), async (snapshot) => {
       if (snapshot.empty) {
-        // Seed initial items to Firestore if empty
         console.log('Populating Firestore with initial inventory items...');
         for (const item of INITIAL_ITENS) {
           await addDoc(collection(db, 'itens_estoque'), item);
@@ -322,7 +366,31 @@ function App() {
     return () => unsub();
   }, [currentUser]);
 
-  // 3. Firestore Listener for Users (`usuarios`)
+  // 3. Firestore Listener for BOM Models (`bom_estruturas`)
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const unsub = onSnapshot(collection(db, 'bom_estruturas'), async (snapshot) => {
+      if (snapshot.empty) {
+        console.log('Seeding initial BOM structures to Firestore...');
+        for (const bom of INITIAL_BOMS) {
+          await addDoc(collection(db, 'bom_estruturas'), bom);
+        }
+      } else {
+        const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        setBomModelos(docs);
+        if (!bomSelecionadoId && docs.length > 0) {
+          setBomSelecionadoId(docs[0].id);
+        }
+      }
+    }, (err) => {
+      console.error("Firestore bom_estruturas Error:", err);
+    });
+
+    return () => unsub();
+  }, [currentUser]);
+
+  // 4. Firestore Listener for Users (`usuarios`)
   useEffect(() => {
     if (!currentUser) return;
 
@@ -352,7 +420,6 @@ function App() {
           setUsuarioSelecionadoId(docs[0].id);
         }
 
-        // Check if logged-in user requires first login password change
         const currentDoc = docs.find(u => u.email?.toLowerCase() === currentUser?.email?.toLowerCase());
         if (currentDoc && currentDoc.primeiroAcesso) {
           setIsFirstLogin(true);
@@ -450,7 +517,6 @@ function App() {
         }] : []
       };
 
-      // Persist directly to Firestore!
       await addDoc(collection(db, 'itens_estoque'), itemObj);
 
       setModalNovoItem(false);
@@ -492,7 +558,6 @@ function App() {
       const novaQtdTotal = (itemSelecionadoLote.quantidadeTotal || 0) + qtdNova;
       const lotesAtualizados = [novoLote, ...(itemSelecionadoLote.lotes || [])];
 
-      // Update document in Firestore
       await updateDoc(itemRef, {
         quantidadeTotal: novaQtdTotal,
         lotes: lotesAtualizados
@@ -503,6 +568,87 @@ function App() {
     } catch (err) {
       console.error("Erro ao dar entrada no lote:", err);
       alert("Erro ao registrar entrada de lote no banco de dados.");
+    } finally {
+      setSavingItem(false);
+    }
+  };
+
+  // Dynamic Tree Handlers for New BOM Creation
+  const handleAddEtapaToBOM = () => {
+    setNovaBOMForm(prev => ({
+      ...prev,
+      etapas: [
+        ...prev.etapas,
+        {
+          nomeEtapa: `${prev.etapas.length + 1}. Nova Etapa de Fabricação`,
+          consumiveis: [{ itemCodigo: '', qtdNecessaria: 1 }]
+        }
+      ]
+    }));
+  };
+
+  const handleAddConsumivelToEtapa = (etapaIndex) => {
+    setNovaBOMForm(prev => {
+      const novasEtapas = [...prev.etapas];
+      novasEtapas[etapaIndex].consumiveis.push({ itemCodigo: '', qtdNecessaria: 1 });
+      return { ...prev, etapas: novasEtapas };
+    });
+  };
+
+  const handleRemoveConsumivelFromEtapa = (etapaIndex, consumivelIndex) => {
+    setNovaBOMForm(prev => {
+      const novasEtapas = [...prev.etapas];
+      novasEtapas[etapaIndex].consumiveis = novasEtapas[etapaIndex].consumiveis.filter((_, idx) => idx !== consumivelIndex);
+      return { ...prev, etapas: novasEtapas };
+    });
+  };
+
+  const handleCreateBOMStructure = async (e) => {
+    e.preventDefault();
+    if (!novaBOMForm.nomeModelo) {
+      alert("Informe o nome do modelo de balão!");
+      return;
+    }
+
+    setSavingItem(true);
+    try {
+      // Map item details to consumiveis
+      const etapasFormatadas = novaBOMForm.etapas.map(etapa => ({
+        nomeEtapa: etapa.nomeEtapa,
+        consumiveis: etapa.consumiveis.map(c => {
+          const itemCadastrado = itensEstoque.find(i => i.codigo === c.itemCodigo);
+          return {
+            codigo: c.itemCodigo,
+            nome: itemCadastrado ? itemCadastrado.nome : 'Item Desconhecido',
+            qtdNecessaria: Number(c.qtdNecessaria) || 1,
+            unidade: itemCadastrado ? itemCadastrado.unidade : 'Unidades'
+          };
+        })
+      }));
+
+      const bomObj = {
+        nomeModelo: novaBOMForm.nomeModelo,
+        categoria: novaBOMForm.categoria,
+        etapas: etapasFormatadas
+      };
+
+      const docRef = await addDoc(collection(db, 'bom_estruturas'), bomObj);
+      setBomSelecionadoId(docRef.id);
+
+      setModalNovaBOM(false);
+      setNovaBOMForm({
+        nomeModelo: '',
+        categoria: 'Balões Esportivos',
+        etapas: [
+          {
+            nomeEtapa: '1. Corte do Envelope',
+            consumiveis: [{ itemCodigo: '', qtdNecessaria: 1 }]
+          }
+        ]
+      });
+    } catch (err) {
+      console.error("Erro ao salvar BOM no Firestore:", err);
+      alert("Erro ao salvar Estrutura BOM no banco de dados.");
     } finally {
       setSavingItem(false);
     }
@@ -583,7 +729,7 @@ function App() {
     return matchBusca && matchCat;
   });
 
-  const bomAtual = bomModelos.find(b => b.id === bomSelecionadoId) || bomModelos[0];
+  const bomAtual = bomModelos.find(b => b.id === bomSelecionadoId) || bomModelos[0] || { nomeModelo: '', etapas: [] };
 
   if (loadingAuth) {
     return (
@@ -996,9 +1142,30 @@ function App() {
         {/* TAB: ESTRUTURA BOM (BILL OF MATERIALS) */}
         {activeTab === 'bom' && (
           <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '1.5rem' }}>
-            {/* Lista de Modelos de Balão */}
+            {/* Lista de Modelos de Balão Lateral */}
             <div className="card-panel" style={{ padding: '1.25rem' }}>
-              <h3 style={{ fontSize: '1rem', fontWeight: 'bold', marginBottom: '1rem' }}>Modelos de Balão (BOM)</h3>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                <h3 style={{ fontSize: '1rem', fontWeight: 'bold' }}>Modelos de Balão (BOM)</h3>
+                <button 
+                  onClick={() => setModalNovaBOM(true)}
+                  style={{
+                    background: '#10b981',
+                    color: '#fff',
+                    border: 'none',
+                    padding: '0.45rem 0.75rem',
+                    borderRadius: '6px',
+                    fontSize: '0.75rem',
+                    fontWeight: 'bold',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.3rem'
+                  }}
+                >
+                  <PlusCircle size={14} /> Nova BOM
+                </button>
+              </div>
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                 {bomModelos.map((bom) => (
                   <div 
@@ -1017,63 +1184,76 @@ function App() {
                       {bom.nomeModelo}
                     </div>
                     <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '0.3rem' }}>
-                      {bom.itensRequeridos.length} Itens Estruturais
+                      {(bom.etapas || []).length} Etapas de Fabricação
                     </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Detalhes da Estrutura BOM e Viabilidade */}
+            {/* Árvore de Etapas & Consumíveis por Etapa */}
             <div className="card-panel">
               <div className="panel-header" style={{ borderBottom: '1px solid #334155', paddingBottom: '1rem' }}>
                 <div>
-                  <h2 style={{ fontSize: '1.2rem', fontWeight: '600' }}>{bomAtual.nomeModelo}</h2>
-                  <p style={{ fontSize: '0.85rem', color: '#94a3b8' }}>Lista técnica de matérias-primas e insumos necessários por unidade fabricada</p>
+                  <h2 style={{ fontSize: '1.2rem', fontWeight: '600' }}>{bomAtual.nomeModelo || 'Selecione um Modelo'}</h2>
+                  <p style={{ fontSize: '0.85rem', color: '#94a3b8' }}>
+                    Árvore de Fabricação: Etapas de Montagem e Consumíveis Requeridos por Balão
+                  </p>
                 </div>
               </div>
 
-              <div style={{ marginTop: '1.5rem' }}>
-                <table className="op-table">
-                  <thead>
-                    <tr>
-                      <th>Código Item</th>
-                      <th>Insumo / Matéria-Prima</th>
-                      <th>Qtd Necessária (1 Balão)</th>
-                      <th>Saldo Atual (Firestore)</th>
-                      <th>Status de Viabilidade</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {bomAtual.itensRequeridos.map((req) => {
-                      const itemNoEstoque = itensEstoque.find(i => i.codigo === req.codigo);
-                      const saldoAtual = itemNoEstoque ? itemNoEstoque.quantidadeTotal : 0;
-                      const possivelFabricar = saldoAtual >= req.qtdNecessaria;
+              <div style={{ marginTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                {(bomAtual.etapas || []).map((etapa, eIdx) => (
+                  <div key={eIdx} style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '10px', overflow: 'hidden' }}>
+                    {/* Header da Etapa */}
+                    <div style={{ background: '#1e293b', padding: '0.8rem 1.2rem', fontWeight: 'bold', color: '#60a5fa', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <Component size={18} color="#3b82f6" />
+                      <span>{etapa.nomeEtapa}</span>
+                    </div>
 
-                      return (
-                        <tr key={req.codigo}>
-                          <td style={{ fontWeight: 'bold', color: '#3b82f6' }}>{req.codigo}</td>
-                          <td style={{ fontWeight: '600' }}>{req.nome}</td>
-                          <td style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>{req.qtdNecessaria} {req.unidade}</td>
-                          <td style={{ color: possivelFabricar ? '#34d399' : '#ef4444', fontWeight: 'bold' }}>
-                            {saldoAtual.toLocaleString('pt-BR')} {req.unidade}
-                          </td>
-                          <td>
-                            {possivelFabricar ? (
-                              <span className="status-pill status-pronto" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                                <CheckCircle2 size={12} /> Disponível em Estoque
-                              </span>
-                            ) : (
-                              <span className="status-pill" style={{ background: 'rgba(239, 68, 68, 0.2)', color: '#ef4444', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                                <AlertTriangle size={12} /> Comprar Faltante ({req.qtdNecessaria - saldoAtual} {req.unidade})
-                              </span>
-                            )}
-                          </td>
+                    {/* Tabela de Consumíveis da Etapa */}
+                    <table className="op-table" style={{ margin: 0 }}>
+                      <thead>
+                        <tr>
+                          <th>Código Item</th>
+                          <th>Insumo / Matéria-Prima</th>
+                          <th>Qtd por Etapa</th>
+                          <th>Saldo Atual (Estoque)</th>
+                          <th>Status de Viabilidade</th>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                      </thead>
+                      <tbody>
+                        {(etapa.consumiveis || []).map((req, cIdx) => {
+                          const itemNoEstoque = itensEstoque.find(i => i.codigo === req.codigo);
+                          const saldoAtual = itemNoEstoque ? (itemNoEstoque.quantidadeTotal || 0) : 0;
+                          const possivelFabricar = saldoAtual >= req.qtdNecessaria;
+
+                          return (
+                            <tr key={cIdx}>
+                              <td style={{ fontWeight: 'bold', color: '#3b82f6' }}>{req.codigo}</td>
+                              <td style={{ fontWeight: '600' }}>{req.nome}</td>
+                              <td style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>{req.qtdNecessaria} {req.unidade}</td>
+                              <td style={{ color: possivelFabricar ? '#34d399' : '#ef4444', fontWeight: 'bold' }}>
+                                {saldoAtual.toLocaleString('pt-BR')} {req.unidade}
+                              </td>
+                              <td>
+                                {possivelFabricar ? (
+                                  <span className="status-pill status-pronto" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                                    <CheckCircle2 size={12} /> Disponível
+                                  </span>
+                                ) : (
+                                  <span className="status-pill" style={{ background: 'rgba(239, 68, 68, 0.2)', color: '#ef4444', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                                    <AlertTriangle size={12} /> Comprar ({req.qtdNecessaria - saldoAtual} {req.unidade})
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
@@ -1255,6 +1435,196 @@ function App() {
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL CRIAR NOVA ESTRUTURA BOM COM ÁRVORE DE ETAPAS & CONSUMÍVEIS */}
+        {modalNovaBOM && (
+          <div style={{
+            position: 'fixed',
+            top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0,0,0,0.8)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 1000
+          }}>
+            <div style={{
+              background: '#1e293b',
+              border: '1px solid #3b82f6',
+              padding: '2rem',
+              borderRadius: '16px',
+              width: '750px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              color: '#fff',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.6)'
+            }}>
+              <h3 style={{ fontSize: '1.3rem', marginBottom: '0.3rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Layers size={22} color="#10b981" /> Nova Estrutura BOM (Engenharia do Balão)
+              </h3>
+              <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+                Monte a árvore de fabricação definindo o modelo, etapas do processo e consumíveis requeridos em cada fase.
+              </p>
+
+              <form onSubmit={handleCreateBOMStructure} style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '1rem' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Nome / Modelo do Balão</label>
+                    <input 
+                      type="text" required placeholder="Ex: Balão Special Shape Formato Garrafa (3.800m³)"
+                      value={novaBOMForm.nomeModelo}
+                      onChange={(e) => setNovaBOMForm({ ...novaBOMForm, nomeModelo: e.target.value })}
+                      style={{ width: '100%', padding: '0.65rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Categoria</label>
+                    <select 
+                      value={novaBOMForm.categoria}
+                      onChange={(e) => setNovaBOMForm({ ...novaBOMForm, categoria: e.target.value })}
+                      style={{ width: '100%', padding: '0.65rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                    >
+                      <option value="Balões Esportivos">Balões Esportivos</option>
+                      <option value="Balões Publicitários">Balões Publicitários</option>
+                      <option value="Special Shapes">Special Shapes</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Árvore Dinâmica de Etapas */}
+                <div style={{ borderTop: '1px solid #334155', paddingTop: '1rem', marginTop: '0.5rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                    <h4 style={{ fontSize: '1rem', fontWeight: 'bold', color: '#60a5fa' }}>Árvore de Etapas de Fabricação & Consumíveis</h4>
+                    <button 
+                      type="button"
+                      onClick={handleAddEtapaToBOM}
+                      style={{
+                        background: 'rgba(59, 130, 246, 0.15)',
+                        border: '1px solid #3b82f6',
+                        color: '#60a5fa',
+                        padding: '0.4rem 0.8rem',
+                        borderRadius: '6px',
+                        fontSize: '0.8rem',
+                        fontWeight: 'bold',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.3rem'
+                      }}
+                    >
+                      <Plus size={16} /> Adicionar Etapa
+                    </button>
+                  </div>
+
+                  {novaBOMForm.etapas.map((etapa, eIdx) => (
+                    <div key={eIdx} style={{ background: '#0f172a', border: '1px solid #334155', borderRadius: '10px', padding: '1rem', marginBottom: '1rem' }}>
+                      <div style={{ marginBottom: '0.8rem' }}>
+                        <label style={{ display: 'block', fontSize: '0.75rem', color: '#94a3b8', marginBottom: '0.2rem' }}>Nome da Etapa de Fabricação #{eIdx + 1}</label>
+                        <input 
+                          type="text" required
+                          value={etapa.nomeEtapa}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setNovaBOMForm(prev => {
+                              const novas = [...prev.etapas];
+                              novas[eIdx].nomeEtapa = val;
+                              return { ...prev, etapas: novas };
+                            });
+                          }}
+                          style={{ width: '100%', padding: '0.5rem', borderRadius: '6px', background: '#1e293b', border: '1px solid #334155', color: '#38bdf8', fontWeight: 'bold' }}
+                        />
+                      </div>
+
+                      {/* Lista de Consumíveis da Etapa */}
+                      <div style={{ marginLeft: '1rem', borderLeft: '2px dashed #334155', paddingLeft: '1rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                          <span style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 'bold' }}>Consumíveis / Materiais da Etapa:</span>
+                          <button 
+                            type="button"
+                            onClick={() => handleAddConsumivelToEtapa(eIdx)}
+                            style={{
+                              background: 'rgba(16, 185, 129, 0.15)',
+                              border: '1px solid #10b981',
+                              color: '#34d399',
+                              padding: '0.25rem 0.5rem',
+                              borderRadius: '4px',
+                              fontSize: '0.75rem',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            + Insumo
+                          </button>
+                        </div>
+
+                        {etapa.consumiveis.map((c, cIdx) => (
+                          <div key={cIdx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: '0.5rem', marginBottom: '0.5rem', alignItems: 'center' }}>
+                            <select 
+                              value={c.itemCodigo}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setNovaBOMForm(prev => {
+                                  const novas = [...prev.etapas];
+                                  novas[eIdx].consumiveis[cIdx].itemCodigo = val;
+                                  return { ...prev, etapas: novas };
+                                });
+                              }}
+                              style={{ padding: '0.45rem', borderRadius: '4px', background: '#1e293b', border: '1px solid #334155', color: '#fff', fontSize: '0.85rem' }}
+                            >
+                              <option value="">Selecione o Insumo do Estoque...</option>
+                              {itensEstoque.map(item => (
+                                <option key={item.id} value={item.codigo}>
+                                  {item.codigo} - {item.nome} ({item.unidade})
+                                </option>
+                              ))}
+                            </select>
+
+                            <input 
+                              type="number" min="0.1" step="any" required placeholder="Qtd"
+                              value={c.qtdNecessaria}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setNovaBOMForm(prev => {
+                                  const novas = [...prev.etapas];
+                                  novas[eIdx].consumiveis[cIdx].qtdNecessaria = val;
+                                  return { ...prev, etapas: novas };
+                                });
+                              }}
+                              style={{ padding: '0.45rem', borderRadius: '4px', background: '#1e293b', border: '1px solid #334155', color: '#fff', fontSize: '0.85rem' }}
+                            />
+
+                            <button 
+                              type="button"
+                              onClick={() => handleRemoveConsumivelFromEtapa(eIdx, cIdx)}
+                              style={{ background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer', padding: '0.2rem' }}
+                              title="Remover insumo"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', marginTop: '1rem' }}>
+                  <button 
+                    type="button" 
+                    onClick={() => setModalNovaBOM(false)}
+                    style={{ padding: '0.6rem 1rem', background: 'transparent', border: '1px solid #334155', color: '#fff', borderRadius: '6px', cursor: 'pointer' }}
+                  >
+                    Cancelar
+                  </button>
+                  <button 
+                    type="submit" 
+                    disabled={savingItem}
+                    style={{ padding: '0.6rem 1.2rem', background: '#10b981', border: 'none', color: '#fff', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
+                  >
+                    {savingItem ? 'Gravando BOM...' : 'Salvar Árvore BOM no Firestore'}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}
