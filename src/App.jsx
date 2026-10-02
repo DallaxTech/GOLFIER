@@ -36,7 +36,11 @@ import {
   PlayCircle,
   CheckCircle,
   PauseCircle,
-  ArrowRight
+  ArrowRight,
+  Wrench,
+  ClipBoard,
+  CheckSquare,
+  Activity
 } from 'lucide-react';
 import { auth, db } from './firebase';
 import { 
@@ -211,9 +215,32 @@ const INITIAL_OPS = [
     etapaAtual: '1. Corte do Envelope',
     progressoPct: 35,
     historicoEtapas: [
-      { nomeEtapa: '1. Corte do Envelope', status: 'Em Andamento', responsavel: 'Carlos Silva', dataInicio: '01/10/2026' },
-      { nomeEtapa: '2. Costura e Cordoaria', status: 'Pendente', responsavel: 'Maria Santos', dataInicio: '-' },
-      { nomeEtapa: '3. Montagem do Cesto & Queimador', status: 'Pendente', responsavel: 'Roberto Lima', dataInicio: '-' }
+      { 
+        nomeEtapa: '1. Corte do Envelope', 
+        status: 'Em Andamento', 
+        responsavel: 'Carlos Silva', 
+        dataInicio: '01/10/2026',
+        dataFim: '-',
+        insumosConsumidos: [
+          { itemCodigo: 'TEC-NYL-01', nome: 'Tecido Nylon Ripstop 40D Resinado', numLote: 'LT-2026-N90', qtdConsumida: 950, unidade: 'Metros' }
+        ]
+      },
+      { 
+        nomeEtapa: '2. Costura e Cordoaria', 
+        status: 'Pendente', 
+        responsavel: 'Maria Santos', 
+        dataInicio: '-',
+        dataFim: '-',
+        insumosConsumidos: []
+      },
+      { 
+        nomeEtapa: '3. Montagem do Cesto & Queimador', 
+        status: 'Pendente', 
+        responsavel: 'Roberto Lima', 
+        dataInicio: '-',
+        dataFim: '-',
+        insumosConsumidos: []
+      }
     ]
   },
   {
@@ -228,9 +255,32 @@ const INITIAL_OPS = [
     etapaAtual: '2. Costura e Cordoaria',
     progressoPct: 65,
     historicoEtapas: [
-      { nomeEtapa: '1. Corte do Envelope', status: 'Concluído', responsavel: 'Carlos Silva', dataInicio: '28/09/2026' },
-      { nomeEtapa: '2. Costura e Cordoaria', status: 'Em Andamento', responsavel: 'Maria Santos', dataInicio: '01/10/2026' },
-      { nomeEtapa: '3. Montagem do Cesto & Queimador', status: 'Pendente', responsavel: 'Roberto Lima', dataInicio: '-' }
+      { 
+        nomeEtapa: '1. Corte do Envelope', 
+        status: 'Concluído', 
+        responsavel: 'Carlos Silva', 
+        dataInicio: '28/09/2026',
+        dataFim: '30/09/2026',
+        insumosConsumidos: [
+          { itemCodigo: 'TEC-NYL-01', nome: 'Tecido Nylon Ripstop 40D Resinado', numLote: 'LT-2026-N90', qtdConsumida: 1180, unidade: 'Metros' }
+        ]
+      },
+      { 
+        nomeEtapa: '2. Costura e Cordoaria', 
+        status: 'Em Andamento', 
+        responsavel: 'Maria Santos', 
+        dataInicio: '01/10/2026',
+        dataFim: '-',
+        insumosConsumidos: []
+      },
+      { 
+        nomeEtapa: '3. Montagem do Cesto & Queimador', 
+        status: 'Pendente', 
+        responsavel: 'Roberto Lima', 
+        dataInicio: '-',
+        dataFim: '-',
+        insumosConsumidos: []
+      }
     ]
   }
 ];
@@ -250,7 +300,7 @@ function App() {
   const [resetError, setResetError] = useState('');
   const [resetSuccess, setResetSuccess] = useState('');
 
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState('programacao'); // Default 'programacao' or 'apontamento'
   
   // Real Firestore State
   const [itensEstoque, setItensEstoque] = useState([]);
@@ -259,7 +309,7 @@ function App() {
   const [usuarios, setUsuarios] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
 
-  // Inventory / Estoque de Itens & Lotes State
+  // Inventory State
   const [buscaEstoque, setBuscaEstoque] = useState('');
   const [categoriaFiltro, setCategoriaFiltro] = useState('todos');
 
@@ -268,8 +318,19 @@ function App() {
   const [modalEntradaLote, setModalEntradaLote] = useState(false);
   const [modalNovaBOM, setModalNovaBOM] = useState(false);
   const [modalNovaOP, setModalNovaOP] = useState(false);
+  const [modalApontarFabrica, setModalApontarFabrica] = useState(false);
+  const [opApontando, setOpApontando] = useState(null);
+  const [etapaIndexApontando, setEtapaIndexApontando] = useState(null);
   const [itemSelecionadoLote, setItemSelecionadoLote] = useState(null);
   const [savingItem, setSavingItem] = useState(false);
+
+  // State for Apontamento de Fábrica Modal Form
+  const [apontamentoForm, setApontamentoForm] = useState({
+    responsavel: 'Carlos Silva (Operador Fábrica)',
+    itemCodigoConsumo: '',
+    numLoteConsumo: '',
+    qtdConsumida: 0
+  });
 
   const [novoItemForm, setNovoItemForm] = useState({
     codigo: '',
@@ -291,21 +352,17 @@ function App() {
     dataEntrada: new Date().toLocaleDateString('pt-BR')
   });
 
-  // State for Building New BOM Tree Structure
   const [novaBOMForm, setNovaBOMForm] = useState({
     nomeModelo: '',
     categoria: 'Balões Esportivos',
     etapas: [
       {
         nomeEtapa: '1. Corte do Envelope',
-        consumiveis: [
-          { itemCodigo: '', qtdNecessaria: 1 }
-        ]
+        consumiveis: [{ itemCodigo: '', qtdNecessaria: 1 }]
       }
     ]
   });
 
-  // State for Creating New Production Order (OP)
   const [novaOPForm, setNovaOPForm] = useState({
     codigoOP: `OP-2026-${String(Math.floor(Math.random() * 900) + 100)}`,
     cliente: '',
@@ -329,35 +386,35 @@ function App() {
       ]
     },
     {
-      id: 'producao',
-      nome: '2. Programação & Produção (PCP)',
+      id: 'programacao',
+      nome: '2. Programação de Fábrica (PCP)',
       submodulos: [
-        { id: 'prod_ops', nome: '2.1 Fila e Emissão de OPs' },
-        { id: 'prod_corte', nome: '2.2 Acompanhamento por Etapas' }
+        { id: 'prog_fila', nome: '2.1 Fila & Lançamento de OPs' },
+        { id: 'prog_acompanhamento', nome: '2.2 Acompanhamento de Prazos' }
+      ]
+    },
+    {
+      id: 'apontamento',
+      nome: '3. Apontamento de Produção & Fábrica',
+      submodulos: [
+        { id: 'apt_inicio', nome: '3.1 Iniciar / Finalizar Serviço' },
+        { id: 'apt_consumo', nome: '3.2 Baixa de Matéria-Prima & Lotes' }
       ]
     },
     {
       id: 'estoque',
-      nome: '3. Gestão de Estoque de Itens & Lotes',
+      nome: '4. Gestão de Estoque de Itens & Lotes',
       submodulos: [
-        { id: 'est_itens', nome: '3.1 Catálogo de Itens & Saldos' },
-        { id: 'est_lotes', nome: '3.2 Rastreabilidade de Lotes & Entradas' }
+        { id: 'est_itens', nome: '4.1 Catálogo de Itens & Saldos' },
+        { id: 'est_lotes', nome: '4.2 Rastreabilidade de Lotes & Entradas' }
       ]
     },
     {
       id: 'bom',
-      nome: '4. Engenharia & Estrutura BOM',
+      nome: '5. Engenharia & Estrutura BOM',
       submodulos: [
-        { id: 'bom_modelos', nome: '4.1 Lista de Materiais por Modelo (BOM)' },
-        { id: 'bom_simulacao', nome: '4.2 Análise de Viabilidade de Estoque' }
-      ]
-    },
-    {
-      id: 'vendas',
-      nome: '5. Vendas & Clientes',
-      submodulos: [
-        { id: 'ven_clientes', nome: '5.1 Cadastro de Clientes & Pilotos' },
-        { id: 'ven_orcamentos', nome: '5.2 Gerador de Propostas Comerciais' }
+        { id: 'bom_modelos', nome: '5.1 Lista de Materiais por Modelo (BOM)' },
+        { id: 'bom_simulacao', nome: '5.2 Análise de Viabilidade de Estoque' }
       ]
     }
   ];
@@ -372,7 +429,7 @@ function App() {
   });
 
   const [usuarioSelecionadoId, setUsuarioSelecionadoId] = useState(null);
-  const [modulosAbertos, setModulosAbertos] = useState({ dashboard: true, producao: true, estoque: true, bom: true, vendas: false });
+  const [modulosAbertos, setModulosAbertos] = useState({ dashboard: true, programacao: true, apontamento: true, estoque: true, bom: true });
 
   // 1. Auth Listener
   useEffect(() => {
@@ -474,10 +531,10 @@ function App() {
           primeiroAcesso: false,
           permissoes: {
             dash_geral: 'full', dash_relatorios: 'full',
-            prod_ops: 'full', prod_corte: 'full', prod_costura: 'full', prod_testes: 'full', prod_cestos: 'full',
+            prog_fila: 'full', prog_acompanhamento: 'full',
+            apt_inicio: 'full', apt_consumo: 'full',
             est_itens: 'full', est_lotes: 'full',
-            bom_modelos: 'full', bom_simulacao: 'full',
-            ven_clientes: 'full', ven_orcamentos: 'full'
+            bom_modelos: 'full', bom_simulacao: 'full'
           }
         };
         const docRef = await addDoc(collection(db, 'usuarios'), masterUser);
@@ -540,10 +597,10 @@ function App() {
         senhaTemporaria: novoUsuario.senhaTemporaria,
         permissoes: {
           dash_geral: 'read', dash_relatorios: 'none',
-          prod_ops: 'read', prod_corte: 'none', prod_costura: 'none', prod_testes: 'none', prod_cestos: 'none',
+          prog_fila: 'read', prog_acompanhamento: 'read',
+          apt_inicio: 'full', apt_consumo: 'full',
           est_itens: 'read', est_lotes: 'none',
-          bom_modelos: 'read', bom_simulacao: 'none',
-          ven_clientes: 'none', ven_orcamentos: 'none'
+          bom_modelos: 'read', bom_simulacao: 'none'
         }
       };
 
@@ -642,6 +699,116 @@ function App() {
     }
   };
 
+  // 1. Start Production Stage (Início de Serviço)
+  const handleStartStage = async (opDoc, etapaIdx) => {
+    try {
+      const opRef = doc(db, 'ordens_producao', opDoc.id);
+      const historico = [...(opDoc.historicoEtapas || [])];
+
+      if (historico[etapaIdx]) {
+        historico[etapaIdx].status = 'Em Andamento';
+        historico[etapaIdx].dataInicio = new Date().toLocaleDateString('pt-BR') + ' ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      }
+
+      await updateDoc(opRef, {
+        historicoEtapas: historico,
+        etapaAtual: historico[etapaIdx].nomeEtapa,
+        statusGeral: 'Em Produção'
+      });
+    } catch (err) {
+      console.error("Erro ao iniciar etapa:", err);
+    }
+  };
+
+  // 2. Open Modal for Apontamento de Fábrica (Informar matéria prima e lote consumido)
+  const handleOpenApontamentoModal = (opDoc, etapaIdx) => {
+    setOpApontando(opDoc);
+    setEtapaIndexApontando(etapaIdx);
+    setApontamentoForm({
+      responsavel: 'Carlos Silva (Operador Fábrica)',
+      itemCodigoConsumo: '',
+      numLoteConsumo: '',
+      qtdConsumida: 0
+    });
+    setModalApontarFabrica(true);
+  };
+
+  // 3. Confirm Apontamento & Finish Stage with Stock Deduction
+  const handleConfirmApontamentoEFinalizar = async (e) => {
+    e.preventDefault();
+    if (!opApontando || etapaIndexApontando === null) return;
+
+    setSavingItem(true);
+    try {
+      const opRef = doc(db, 'ordens_producao', opApontando.id);
+      const historico = [...(opApontando.historicoEtapas || [])];
+      const etapaAtualObj = historico[etapaIndexApontando];
+
+      // Item & Lot deduction from Stock in Firestore
+      if (apontamentoForm.itemCodigoConsumo && apontamentoForm.qtdConsumida > 0) {
+        const itemInDB = itensEstoque.find(i => i.codigo === apontamentoForm.itemCodigoConsumo);
+        if (itemInDB) {
+          const itemRef = doc(db, 'itens_estoque', itemInDB.id);
+          const novaQtdTotal = Math.max(0, (itemInDB.quantidadeTotal || 0) - Number(apontamentoForm.qtdConsumida));
+          
+          // Deduct from specified lot if exists
+          const lotesAtualizados = (itemInDB.lotes || []).map(l => {
+            if (l.numLote === apontamentoForm.numLoteConsumo) {
+              return { ...l, qtd: Math.max(0, l.qtd - Number(apontamentoForm.qtdConsumida)) };
+            }
+            return l;
+          });
+
+          await updateDoc(itemRef, {
+            quantidadeTotal: novaQtdTotal,
+            lotes: lotesAtualizados
+          });
+        }
+
+        // Register consumption history in OP stage
+        const consumoRegistro = {
+          itemCodigo: apontamentoForm.itemCodigoConsumo,
+          nome: itensEstoque.find(i => i.codigo === apontamentoForm.itemCodigoConsumo)?.nome || 'Insumo',
+          numLote: apontamentoForm.numLoteConsumo || 'S/L',
+          qtdConsumida: Number(apontamentoForm.qtdConsumida),
+          unidade: itensEstoque.find(i => i.codigo === apontamentoForm.itemCodigoConsumo)?.unidade || 'Un'
+        };
+
+        if (!etapaAtualObj.insumosConsumidos) etapaAtualObj.insumosConsumidos = [];
+        etapaAtualObj.insumosConsumidos.push(consumoRegistro);
+      }
+
+      // Mark stage as finished
+      etapaAtualObj.status = 'Concluído';
+      etapaAtualObj.dataFim = new Date().toLocaleDateString('pt-BR') + ' ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      etapaAtualObj.responsavel = apontamentoForm.responsavel;
+
+      // Unlock next stage if exists
+      if (historico[etapaIndexApontando + 1]) {
+        historico[etapaIndexApontando + 1].status = 'Pendente';
+      }
+
+      const total = historico.length;
+      const concluídas = historico.filter(h => h.status === 'Concluído').length;
+      const pct = Math.round((concluídas / total) * 100);
+      const isTotalDone = concluídas === total;
+
+      await updateDoc(opRef, {
+        historicoEtapas: historico,
+        etapaAtual: isTotalDone ? 'Finalizado (Pronto ANAC)' : (historico[etapaIndexApontando + 1]?.nomeEtapa || 'Final'),
+        statusGeral: isTotalDone ? 'Concluído' : 'Em Produção',
+        progressoPct: pct
+      });
+
+      setModalApontarFabrica(false);
+    } catch (err) {
+      console.error("Erro ao apontar consumo e finalizar etapa:", err);
+      alert("Erro ao gravar apontamento da fábrica.");
+    } finally {
+      setSavingItem(false);
+    }
+  };
+
   // Create Production Order (OP) Linked to Selected BOM
   const handleCreateOP = async (e) => {
     e.preventDefault();
@@ -655,9 +822,11 @@ function App() {
       const selectedBOM = bomModelos.find(b => b.id === novaOPForm.bomModeloId);
       const etapasIniciais = (selectedBOM?.etapas || []).map((et, index) => ({
         nomeEtapa: et.nomeEtapa,
-        status: index === 0 ? 'Em Andamento' : 'Pendente',
+        status: index === 0 ? 'Pendente' : 'Pendente',
         responsavel: 'Equipe de Fábrica',
-        dataInicio: index === 0 ? new Date().toLocaleDateString('pt-BR') : '-'
+        dataInicio: '-',
+        dataFim: '-',
+        insumosConsumidos: []
       }));
 
       const opObj = {
@@ -669,9 +838,9 @@ function App() {
         prioridade: novaOPForm.prioridade,
         dataEmissao: new Date().toLocaleDateString('pt-BR'),
         previsaoEntrega: novaOPForm.previsaoEntrega,
-        statusGeral: 'Em Produção',
-        etapaAtual: etapasIniciais[0]?.nomeEtapa || '1. Planejamento',
-        progressoPct: 15,
+        statusGeral: 'Programado',
+        etapaAtual: etapasIniciais[0]?.nomeEtapa || '1. Corte do Envelope',
+        progressoPct: 0,
         historicoEtapas: etapasIniciais
       };
 
@@ -695,38 +864,6 @@ function App() {
     }
   };
 
-  // Advance Stage of OP
-  const handleAdvanceOPEtapa = async (opDoc, etapaIdx) => {
-    try {
-      const opRef = doc(db, 'ordens_producao', opDoc.id);
-      const historico = [...(opDoc.historicoEtapas || [])];
-
-      // Mark current finished, next in progress
-      if (historico[etapaIdx]) {
-        historico[etapaIdx].status = 'Concluído';
-      }
-      if (historico[etapaIdx + 1]) {
-        historico[etapaIdx + 1].status = 'Em Andamento';
-        historico[etapaIdx + 1].dataInicio = new Date().toLocaleDateString('pt-BR');
-      }
-
-      const total = historico.length;
-      const concluídas = historico.filter(h => h.status === 'Concluído').length;
-      const pct = Math.round((concluídas / total) * 100);
-      const isTotalDone = concluídas === total;
-
-      await updateDoc(opRef, {
-        historicoEtapas: historico,
-        etapaAtual: isTotalDone ? 'Finalizado (Pronto ANAC)' : (historico[etapaIdx + 1]?.nomeEtapa || 'Final'),
-        statusGeral: isTotalDone ? 'Concluído' : 'Em Produção',
-        progressoPct: pct
-      });
-    } catch (err) {
-      console.error("Erro ao avançar etapa da OP:", err);
-    }
-  };
-
-  // Dynamic Tree Handlers for New BOM Creation
   const handleAddEtapaToBOM = () => {
     setNovaBOMForm(prev => ({
       ...prev,
@@ -1025,33 +1162,45 @@ function App() {
             <TrendingUp size={18} />
             <span>Dashboard</span>
           </div>
+
           <div 
-            className={`nav-item ${activeTab === 'producao' ? 'active' : ''}`}
-            onClick={() => setActiveTab('producao')}
+            className={`nav-item ${activeTab === 'programacao' ? 'active' : ''}`}
+            onClick={() => setActiveTab('programacao')}
           >
-            <Factory size={18} />
-            <span>Programação & Produção</span>
+            <Calendar size={18} />
+            <span>Programação PCP</span>
           </div>
+
+          <div 
+            className={`nav-item ${activeTab === 'apontamento' ? 'active' : ''}`}
+            onClick={() => setActiveTab('apontamento')}
+          >
+            <Wrench size={18} />
+            <span>Apontamento Fábrica</span>
+          </div>
+
           <div 
             className={`nav-item ${activeTab === 'estoque' ? 'active' : ''}`}
             onClick={() => setActiveTab('estoque')}
           >
             <Boxes size={18} />
-            <span>Estoque de Itens & Lotes</span>
+            <span>Estoque & Lotes</span>
           </div>
+
           <div 
             className={`nav-item ${activeTab === 'bom' ? 'active' : ''}`}
             onClick={() => setActiveTab('bom')}
           >
             <Layers size={18} />
-            <span>Estrutura BOM (Engenharia)</span>
+            <span>Estrutura BOM</span>
           </div>
+
           <div 
             className={`nav-item ${activeTab === 'usuarios' ? 'active' : ''}`}
             onClick={() => setActiveTab('usuarios')}
           >
             <Shield size={18} />
-            <span>Permissões em Cascata</span>
+            <span>Permissões</span>
           </div>
         </nav>
 
@@ -1090,7 +1239,8 @@ function App() {
           <div>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>
               {activeTab === 'dashboard' && 'Painel Geral de Controle'}
-              {activeTab === 'producao' && 'Programação & Controle de Produção (PCP)'}
+              {activeTab === 'programacao' && 'Painel de Programação de Fábrica (PCP)'}
+              {activeTab === 'apontamento' && 'Chão de Fábrica • Execução & Apontamento de Serviço'}
               {activeTab === 'estoque' && 'Gestão de Estoque de Itens & Lotes'}
               {activeTab === 'bom' && 'Estrutura BOM de Engenharia (Bill of Materials)'}
               {activeTab === 'usuarios' && 'Estrutura de Acessos em Cascata (Módulos & Submódulos)'}
@@ -1105,74 +1255,132 @@ function App() {
           </div>
         </header>
 
-        {/* TAB: DASHBOARD */}
+        {/* TAB 1: DASHBOARD */}
         {activeTab === 'dashboard' && (
-          <>
-            <section className="stats-grid">
-              <div className="stat-card">
-                <div>
-                  <div className="stat-label">OPs em Andamento</div>
-                  <div className="stat-val" style={{ color: '#3b82f6' }}>{ordensProducao.length} Ordens</div>
-                </div>
-                <Factory size={32} color="#3b82f6" opacity={0.6} />
+          <section className="stats-grid">
+            <div className="stat-card">
+              <div>
+                <div className="stat-label">OPs em Andamento</div>
+                <div className="stat-val" style={{ color: '#3b82f6' }}>{ordensProducao.length} Ordens</div>
               </div>
+              <Factory size={32} color="#3b82f6" opacity={0.6} />
+            </div>
 
-              <div className="stat-card">
-                <div>
-                  <div className="stat-label">Itens Cadastrados</div>
-                  <div className="stat-val" style={{ color: '#f59e0b' }}>{itensEstoque.length} Tipos</div>
-                </div>
-                <Boxes size={32} color="#f59e0b" opacity={0.6} />
+            <div className="stat-card">
+              <div>
+                <div className="stat-label">Itens Cadastrados</div>
+                <div className="stat-val" style={{ color: '#f59e0b' }}>{itensEstoque.length} Tipos</div>
               </div>
+              <Boxes size={32} color="#f59e0b" opacity={0.6} />
+            </div>
 
-              <div className="stat-card">
-                <div>
-                  <div className="stat-label">Alerta Estoque Mínimo</div>
-                  <div className="stat-val" style={{ color: '#ef4444' }}>
-                    {itensEstoque.filter(i => (i.quantidadeTotal || 0) <= (i.estoqueMinimo || 0)).length} Itens Críticos
-                  </div>
+            <div className="stat-card">
+              <div>
+                <div className="stat-label">Alerta Estoque Mínimo</div>
+                <div className="stat-val" style={{ color: '#ef4444' }}>
+                  {itensEstoque.filter(i => (i.quantidadeTotal || 0) <= (i.estoqueMinimo || 0)).length} Itens Críticos
                 </div>
-                <AlertTriangle size={32} color="#ef4444" opacity={0.6} />
               </div>
+              <AlertTriangle size={32} color="#ef4444" opacity={0.6} />
+            </div>
 
-              <div className="stat-card">
-                <div>
-                  <div className="stat-label">Estruturas BOM</div>
-                  <div className="stat-val" style={{ color: '#10b981' }}>{bomModelos.length} Modelos</div>
-                </div>
-                <Layers size={32} color="#10b981" opacity={0.6} />
+            <div className="stat-card">
+              <div>
+                <div className="stat-label">Estruturas BOM</div>
+                <div className="stat-val" style={{ color: '#10b981' }}>{bomModelos.length} Modelos</div>
               </div>
-            </section>
-          </>
+              <Layers size={32} color="#10b981" opacity={0.6} />
+            </div>
+          </section>
         )}
 
-        {/* TAB: PROGRAMAÇÃO & PRODUÇÃO (PCP) */}
-        {activeTab === 'producao' && (
-          <div style={{ display: 'grid', gridTemplateColumns: '360px 1fr', gap: '1.5rem' }}>
-            {/* Fila de Ordens de Produção (OPs) */}
-            <div className="card-panel" style={{ padding: '1.25rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                <h3 style={{ fontSize: '1rem', fontWeight: 'bold' }}>Fila de OPs em Produção</h3>
-                <button 
-                  onClick={() => setModalNovaOP(true)}
-                  style={{
-                    background: '#3b82f6',
-                    color: '#fff',
-                    border: 'none',
-                    padding: '0.45rem 0.75rem',
-                    borderRadius: '6px',
-                    fontSize: '0.75rem',
-                    fontWeight: 'bold',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.3rem'
-                  }}
-                >
-                  <PlusCircle size={14} /> Emitir OP
-                </button>
+        {/* TELA 1: PROGRAMAÇÃO DE FÁBRICA (PCP - GERÊNCIA) */}
+        {activeTab === 'programacao' && (
+          <section className="card-panel">
+            <div className="panel-header" style={{ marginBottom: '1.5rem' }}>
+              <div>
+                <h2 style={{ fontSize: '1.2rem', fontWeight: '600' }}>Fila & Cronograma de Programação da Fábrica</h2>
+                <p style={{ fontSize: '0.85rem', color: '#94a3b8' }}>Acompanhe o andamento geral das Ordens de Produção em tempo real conforme a fábrica aponta os serviços</p>
               </div>
+              <button 
+                onClick={() => setModalNovaOP(true)}
+                style={{
+                  background: '#3b82f6',
+                  color: '#fff',
+                  border: 'none',
+                  padding: '0.69rem 1.2rem',
+                  borderRadius: '8px',
+                  fontWeight: 'bold',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <Plus size={18} /> Nova Ordem de Produção (OP)
+              </button>
+            </div>
 
+            {/* Tabela de Acompanhamento da Programação */}
+            <table className="op-table">
+              <thead>
+                <tr>
+                  <th>Código OP</th>
+                  <th>Cliente / Destino</th>
+                  <th>Modelo de Balão (BOM)</th>
+                  <th>Prioridade</th>
+                  <th>Previsão Entrega</th>
+                  <th>Etapa Atual na Fábrica</th>
+                  <th>Progresso Geral</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ordensProducao.map((op) => (
+                  <tr key={op.id}>
+                    <td style={{ fontWeight: 'bold', color: '#38bdf8' }}>{op.codigoOP}</td>
+                    <td style={{ fontWeight: '600' }}>{op.cliente}</td>
+                    <td style={{ color: '#cbd5e1' }}>{op.modelo} ({op.quantidade} un)</td>
+                    <td>
+                      <span style={{
+                        fontSize: '0.75rem',
+                        padding: '0.2rem 0.6rem',
+                        borderRadius: '6px',
+                        background: op.prioridade === 'Urgente' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(59, 130, 246, 0.2)',
+                        color: op.prioridade === 'Urgente' ? '#ef4444' : '#60a5fa',
+                        fontWeight: 'bold'
+                      }}>
+                        {op.prioridade}
+                      </span>
+                    </td>
+                    <td style={{ color: '#f59e0b', fontWeight: 'bold' }}>{op.previsaoEntrega}</td>
+                    <td style={{ color: '#34d399', fontWeight: 'bold' }}>{op.etapaAtual}</td>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <div style={{ flex: 1, background: '#0f172a', borderRadius: '4px', height: '8px', overflow: 'hidden' }}>
+                          <div style={{ background: 'linear-gradient(90deg, #3b82f6, #10b981)', width: `${op.progressoPct}%`, height: '100%' }}></div>
+                        </div>
+                        <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#fff' }}>{op.progressoPct}%</span>
+                      </div>
+                    </td>
+                    <td>
+                      <span className="status-pill status-pronto" style={{ background: op.statusGeral === 'Concluído' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(59, 130, 246, 0.2)', color: op.statusGeral === 'Concluído' ? '#34d399' : '#60a5fa' }}>
+                        {op.statusGeral}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
+
+        {/* TELA 2: CHÃO DE FÁBRICA & APONTAMENTO (RESPONSÁVEL DA PRODUÇÃO) */}
+        {activeTab === 'apontamento' && (
+          <div style={{ display: 'grid', gridTemplateColumns: '340px 1fr', gap: '1.5rem' }}>
+            {/* Seleção de OP para Apontamento */}
+            <div className="card-panel" style={{ padding: '1.25rem' }}>
+              <h3 style={{ fontSize: '1rem', fontWeight: 'bold', marginBottom: '1rem' }}>Selecione a OP para Apontar</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                 {ordensProducao.map((op) => (
                   <div 
@@ -1189,113 +1397,68 @@ function App() {
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span style={{ fontWeight: 'bold', fontSize: '0.95rem', color: '#38bdf8' }}>{op.codigoOP}</span>
-                      <span style={{
-                        fontSize: '0.7rem',
-                        padding: '0.15rem 0.5rem',
-                        borderRadius: '4px',
-                        background: op.prioridade === 'Urgente' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(59, 130, 246, 0.2)',
-                        color: op.prioridade === 'Urgente' ? '#ef4444' : '#60a5fa',
-                        fontWeight: 'bold'
-                      }}>
-                        {op.prioridade}
-                      </span>
+                      <span style={{ fontSize: '0.75rem', color: '#34d399', fontWeight: 'bold' }}>{op.progressoPct}%</span>
                     </div>
-
-                    <div style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#fff', marginTop: '0.4rem' }}>
-                      {op.cliente}
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.2rem' }}>
-                      {op.modelo} ({op.quantidade} un)
-                    </div>
-
-                    {/* Progress Bar */}
-                    <div style={{ marginTop: '0.8rem' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: '#94a3b8', marginBottom: '0.3rem' }}>
-                        <span>{op.etapaAtual}</span>
-                        <strong style={{ color: '#34d399' }}>{op.progressoPct}%</strong>
-                      </div>
-                      <div style={{ background: '#1e293b', borderRadius: '4px', height: '6px', overflow: 'hidden' }}>
-                        <div style={{ background: 'linear-gradient(90deg, #3b82f6, #10b981)', width: `${op.progressoPct}%`, height: '100%' }}></div>
-                      </div>
-                    </div>
+                    <div style={{ fontWeight: 'bold', color: '#fff', fontSize: '0.9rem', marginTop: '0.3rem' }}>{op.cliente}</div>
+                    <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '0.2rem' }}>Etapa Atual: <strong style={{ color: '#f59e0b' }}>{op.etapaAtual}</strong></div>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Painel do Apontamento de Etapas da OP Selecionada */}
+            {/* Painel do Apontador de Fábrica */}
             <div className="card-panel">
               <div className="panel-header" style={{ borderBottom: '1px solid #334155', paddingBottom: '1rem' }}>
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                    <h2 style={{ fontSize: '1.3rem', fontWeight: 'bold', color: '#38bdf8' }}>{opAtual.codigoOP || 'Selecione uma OP'}</h2>
-                    <span className="status-pill status-corte" style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#34d399' }}>
-                      {opAtual.statusGeral}
-                    </span>
-                  </div>
-                  <p style={{ fontSize: '0.85rem', color: '#94a3b8', marginTop: '0.3rem' }}>
-                    Cliente: <strong style={{ color: '#fff' }}>{opAtual.cliente}</strong> • Modelo: <strong style={{ color: '#fff' }}>{opAtual.modelo}</strong> • Entrega: <strong style={{ color: '#f59e0b' }}>{opAtual.previsaoEntrega}</strong>
+                  <h2 style={{ fontSize: '1.3rem', fontWeight: 'bold', color: '#38bdf8' }}>Apontamento de Serviço: {opAtual.codigoOP}</h2>
+                  <p style={{ fontSize: '0.85rem', color: '#94a3b8', marginTop: '0.2rem' }}>
+                    Cliente: <strong style={{ color: '#fff' }}>{opAtual.cliente}</strong> • Modelo: <strong style={{ color: '#fff' }}>{opAtual.modelo}</strong>
                   </p>
                 </div>
               </div>
 
-              {/* Fluxo de Apontamento Kanban / Timeline de Etapas */}
-              <div style={{ marginTop: '1.5rem' }}>
-                <h3 style={{ fontSize: '1rem', fontWeight: 'bold', marginBottom: '1rem', color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <Clock size={18} color="#3b82f6" /> Apontamento do Processo Produtivo
-                </h3>
+              {/* Lista de Etapas para Iniciar, Baixar Matéria-Prima/Lote e Finalizar */}
+              <div style={{ marginTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
+                {(opAtual.historicoEtapas || []).map((etapa, idx) => {
+                  const isDone = etapa.status === 'Concluído';
+                  const isInProgress = etapa.status === 'Em Andamento';
+                  const isPending = etapa.status === 'Pendente';
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                  {(opAtual.historicoEtapas || []).map((etapa, idx) => {
-                    const isDone = etapa.status === 'Concluído';
-                    const isInProgress = etapa.status === 'Em Andamento';
-
-                    return (
-                      <div 
-                        key={idx}
-                        style={{
-                          background: isInProgress ? 'rgba(59, 130, 246, 0.08)' : (isDone ? 'rgba(16, 185, 129, 0.05)' : '#0f172a'),
-                          border: '1px solid ' + (isInProgress ? '#3b82f6' : (isDone ? '#10b981' : '#334155')),
-                          borderRadius: '10px',
-                          padding: '1.2rem',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          transition: 'all 0.2s ease'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                          <div style={{
-                            width: '38px', height: '38px', borderRadius: '50%',
-                            background: isDone ? 'rgba(16, 185, 129, 0.2)' : (isInProgress ? 'rgba(59, 130, 246, 0.2)' : '#1e293b'),
-                            display: 'flex', alignItems: 'center', justifyContent: 'center'
-                          }}>
-                            {isDone ? <CheckCircle size={20} color="#10b981" /> : (isInProgress ? <PlayCircle size={20} color="#3b82f6" /> : <PauseCircle size={20} color="#64748b" />)}
-                          </div>
-
+                  return (
+                    <div 
+                      key={idx}
+                      style={{
+                        background: isInProgress ? 'rgba(59, 130, 246, 0.08)' : (isDone ? 'rgba(16, 185, 129, 0.05)' : '#0f172a'),
+                        border: '1px solid ' + (isInProgress ? '#3b82f6' : (isDone ? '#10b981' : '#334155')),
+                        borderRadius: '12px',
+                        padding: '1.25rem'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                          {isDone ? <CheckCircle size={22} color="#10b981" /> : (isInProgress ? <Activity size={22} color="#3b82f6" /> : <Clock size={22} color="#64748b" />)}
                           <div>
-                            <div style={{ fontWeight: 'bold', fontSize: '1rem', color: isDone ? '#34d399' : (isInProgress ? '#60a5fa' : '#94a3b8') }}>
+                            <h4 style={{ fontSize: '1.05rem', fontWeight: 'bold', color: isDone ? '#34d399' : (isInProgress ? '#60a5fa' : '#fff') }}>
                               {etapa.nomeEtapa}
-                            </div>
-                            <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '0.2rem' }}>
-                              Resp: <strong style={{ color: '#cbd5e1' }}>{etapa.responsavel}</strong> | Início: <strong style={{ color: '#cbd5e1' }}>{etapa.dataInicio}</strong>
+                            </h4>
+                            <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '0.2rem' }}>
+                              Status: <strong style={{ color: isDone ? '#34d399' : (isInProgress ? '#60a5fa' : '#64748b') }}>{etapa.status}</strong> 
+                              {etapa.dataInicio !== '-' && ` • Início: ${etapa.dataInicio}`}
+                              {etapa.dataFim !== '-' && ` • Fim: ${etapa.dataFim}`}
                             </div>
                           </div>
                         </div>
 
+                        {/* Botões de Ação do Apontador */}
                         <div>
-                          {isDone ? (
-                            <span style={{ fontSize: '0.8rem', color: '#10b981', fontWeight: 'bold', background: 'rgba(16, 185, 129, 0.1)', padding: '0.4rem 0.8rem', borderRadius: '6px' }}>
-                              Etapa Concluída
-                            </span>
-                          ) : isInProgress ? (
+                          {isPending && (
                             <button 
-                              onClick={() => handleAdvanceOPEtapa(opAtual, idx)}
+                              onClick={() => handleStartStage(opAtual, idx)}
                               style={{
-                                background: '#10b981',
+                                background: '#3b82f6',
                                 color: '#fff',
                                 border: 'none',
-                                padding: '0.5rem 1rem',
+                                padding: '0.55rem 1rem',
                                 borderRadius: '6px',
                                 fontWeight: 'bold',
                                 fontSize: '0.85rem',
@@ -1305,16 +1468,55 @@ function App() {
                                 gap: '0.4rem'
                               }}
                             >
-                              Finalizar Etapa <ArrowRight size={16} />
+                              <PlayCircle size={16} /> Iniciar Serviço
                             </button>
-                          ) : (
-                            <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Aguardando Etapa Anterior</span>
+                          )}
+
+                          {isInProgress && (
+                            <button 
+                              onClick={() => handleOpenApontamentoModal(opAtual, idx)}
+                              style={{
+                                background: '#10b981',
+                                color: '#fff',
+                                border: 'none',
+                                padding: '0.55rem 1rem',
+                                borderRadius: '6px',
+                                fontWeight: 'bold',
+                                fontSize: '0.85rem',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.4rem'
+                              }}
+                            >
+                              <CheckSquare size={16} /> Apontar Lote / Finalizar
+                            </button>
+                          )}
+
+                          {isDone && (
+                            <span style={{ fontSize: '0.8rem', color: '#10b981', fontWeight: 'bold', background: 'rgba(16, 185, 129, 0.1)', padding: '0.4rem 0.8rem', borderRadius: '6px' }}>
+                              Serviço Concluído
+                            </span>
                           )}
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
+
+                      {/* Exibir Insumos/Lotes Consumidos Apontados */}
+                      {(etapa.insumosConsumidos || []).length > 0 && (
+                        <div style={{ marginTop: '1rem', paddingTop: '0.8rem', borderTop: '1px dashed #334155' }}>
+                          <span style={{ fontSize: '0.75rem', color: '#94a3b8', fontWeight: 'bold' }}>Matéria-Prima & Lote Consumido nesta etapa:</span>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.4rem' }}>
+                            {etapa.insumosConsumidos.map((ins, iIdx) => (
+                              <span key={iIdx} style={{ fontSize: '0.75rem', background: '#0f172a', border: '1px solid #334155', color: '#f59e0b', padding: '0.3rem 0.6rem', borderRadius: '6px' }}>
+                                📦 {ins.nome} • Lote: <strong>{ins.numLote}</strong> ({ins.qtdConsumida} {ins.unidade})
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -1762,6 +1964,122 @@ function App() {
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL APONTAR CONSUMO E FINALIZAR ETAPA DE FÁBRICA */}
+        {modalApontarFabrica && opApontando && etapaIndexApontando !== null && (
+          <div style={{
+            position: 'fixed',
+            top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0,0,0,0.8)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 1000
+          }}>
+            <div style={{
+              background: '#1e293b',
+              border: '1px solid #10b981',
+              padding: '2rem',
+              borderRadius: '16px',
+              width: '500px',
+              color: '#fff',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.6)'
+            }}>
+              <h3 style={{ fontSize: '1.2rem', marginBottom: '0.3rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <CheckSquare size={22} color="#10b981" /> Apontar Consumo & Finalizar Etapa
+              </h3>
+              <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginBottom: '1.2rem' }}>
+                Etapa: <strong style={{ color: '#60a5fa' }}>{opApontando.historicoEtapas[etapaIndexApontando]?.nomeEtapa}</strong> da OP <strong style={{ color: '#38bdf8' }}>{opApontando.codigoOP}</strong>
+              </p>
+
+              <form onSubmit={handleConfirmApontamentoEFinalizar} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Operador Responsável</label>
+                  <input 
+                    type="text" required
+                    value={apontamentoForm.responsavel}
+                    onChange={(e) => setApontamentoForm({ ...apontamentoForm, responsavel: e.target.value })}
+                    style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                  />
+                </div>
+
+                <div style={{ borderTop: '1px solid #334155', paddingTop: '1rem', marginTop: '0.3rem' }}>
+                  <label style={{ display: 'block', fontSize: '0.85rem', color: '#f59e0b', fontWeight: 'bold', marginBottom: '0.5rem' }}>
+                    Baixa de Matéria-Prima no Estoque (Consumo)
+                  </label>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Item Utilizado</label>
+                      <select 
+                        value={apontamentoForm.itemCodigoConsumo}
+                        onChange={(e) => {
+                          const code = e.target.value;
+                          const selected = itensEstoque.find(i => i.codigo === code);
+                          const firstLot = selected?.lotes && selected.lotes.length > 0 ? selected.lotes[0].numLote : '';
+                          setApontamentoForm({ ...apontamentoForm, itemCodigoConsumo: code, numLoteConsumo: firstLot });
+                        }}
+                        style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                      >
+                        <option value="">Nenhum consumo adicional de estoque nesta etapa</option>
+                        {itensEstoque.map(item => (
+                          <option key={item.id} value={item.codigo}>
+                            {item.codigo} - {item.nome} (Saldo: {item.quantidadeTotal} {item.unidade})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {apontamentoForm.itemCodigoConsumo && (
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Lote Específico Utilizado</label>
+                          <select 
+                            value={apontamentoForm.numLoteConsumo}
+                            onChange={(e) => setApontamentoForm({ ...apontamentoForm, numLoteConsumo: e.target.value })}
+                            style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#f59e0b', fontWeight: 'bold' }}
+                          >
+                            {(itensEstoque.find(i => i.codigo === apontamentoForm.itemCodigoConsumo)?.lotes || []).map((l, idx) => (
+                              <option key={idx} value={l.numLote}>
+                                Lote {l.numLote} ({l.qtd} disp.)
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Qtd Baixada</label>
+                          <input 
+                            type="number" min="0.1" step="any" required
+                            value={apontamentoForm.qtdConsumida}
+                            onChange={(e) => setApontamentoForm({ ...apontamentoForm, qtdConsumida: e.target.value })}
+                            style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', marginTop: '1.2rem' }}>
+                  <button 
+                    type="button" 
+                    onClick={() => setModalApontarFabrica(false)}
+                    style={{ padding: '0.6rem 1rem', background: 'transparent', border: '1px solid #334155', color: '#fff', borderRadius: '6px', cursor: 'pointer' }}
+                  >
+                    Cancelar
+                  </button>
+                  <button 
+                    type="submit" 
+                    disabled={savingItem}
+                    style={{ padding: '0.6rem 1.2rem', background: '#10b981', border: 'none', color: '#fff', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
+                  >
+                    {savingItem ? 'Gravando Baixa...' : 'Confirmar & Finalizar Etapa'}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}
