@@ -30,7 +30,13 @@ import {
   Boxes,
   PieChart,
   PlusCircle,
-  Component
+  Component,
+  Calendar,
+  Clock,
+  PlayCircle,
+  CheckCircle,
+  PauseCircle,
+  ArrowRight
 } from 'lucide-react';
 import { auth, db } from './firebase';
 import { 
@@ -192,6 +198,43 @@ const INITIAL_BOMS = [
   }
 ];
 
+const INITIAL_OPS = [
+  {
+    codigoOP: 'OP-2026-001',
+    cliente: 'Aeroclube São Paulo',
+    modelo: 'Balão N-90 Ripstop Standard (2.500m³)',
+    quantidade: 1,
+    prioridade: 'Alta',
+    dataEmissao: '01/10/2026',
+    previsaoEntrega: '15/10/2026',
+    statusGeral: 'Em Produção',
+    etapaAtual: '1. Corte do Envelope',
+    progressoPct: 35,
+    historicoEtapas: [
+      { nomeEtapa: '1. Corte do Envelope', status: 'Em Andamento', responsavel: 'Carlos Silva', dataInicio: '01/10/2026' },
+      { nomeEtapa: '2. Costura e Cordoaria', status: 'Pendente', responsavel: 'Maria Santos', dataInicio: '-' },
+      { nomeEtapa: '3. Montagem do Cesto & Queimador', status: 'Pendente', responsavel: 'Roberto Lima', dataInicio: '-' }
+    ]
+  },
+  {
+    codigoOP: 'OP-2026-002',
+    cliente: 'Balonismo Brasil VIP',
+    modelo: 'Balão N-105 Esportivo High Performance (3.000m³)',
+    quantidade: 2,
+    prioridade: 'Urgente',
+    dataEmissao: '28/09/2026',
+    previsaoEntrega: '10/10/2026',
+    statusGeral: 'Em Produção',
+    etapaAtual: '2. Costura e Cordoaria',
+    progressoPct: 65,
+    historicoEtapas: [
+      { nomeEtapa: '1. Corte do Envelope', status: 'Concluído', responsavel: 'Carlos Silva', dataInicio: '28/09/2026' },
+      { nomeEtapa: '2. Costura e Cordoaria', status: 'Em Andamento', responsavel: 'Maria Santos', dataInicio: '01/10/2026' },
+      { nomeEtapa: '3. Montagem do Cesto & Queimador', status: 'Pendente', responsavel: 'Roberto Lima', dataInicio: '-' }
+    ]
+  }
+];
+
 function App() {
   // Auth State
   const [currentUser, setCurrentUser] = useState(null);
@@ -212,16 +255,9 @@ function App() {
   // Real Firestore State
   const [itensEstoque, setItensEstoque] = useState([]);
   const [bomModelos, setBomModelos] = useState([]);
+  const [ordensProducao, setOrdensProducao] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
-
-  // State for OPs
-  const [ops] = useState([
-    { id: 'OP-2026-001', cliente: 'Aeroclube São Paulo', modelo: 'N-90 Ripstop (2.500m³)', estagio: 'Corte do Envelope', statusClass: 'status-corte', entrega: '10/10/2026' },
-    { id: 'OP-2026-002', cliente: 'Balonismo Brasil', modelo: 'N-105 Esportivo (3.000m³)', estagio: 'Costura dos Gomis', statusClass: 'status-costura', entrega: '15/10/2026' },
-    { id: 'OP-2026-003', cliente: 'Golfier VIP Flight', modelo: 'Special Shape Garrafa (3.800m³)', estagio: 'Teste de Inflagem Quente', statusClass: 'status-teste', entrega: '02/10/2026' },
-    { id: 'OP-2026-004', cliente: 'Empresa Promo Air', modelo: 'N-77 Publicitário (2.200m³)', estagio: 'Pronto para Inspeção ANAC', statusClass: 'status-pronto', entrega: '30/09/2026' },
-  ]);
 
   // Inventory / Estoque de Itens & Lotes State
   const [buscaEstoque, setBuscaEstoque] = useState('');
@@ -231,6 +267,7 @@ function App() {
   const [modalNovoItem, setModalNovoItem] = useState(false);
   const [modalEntradaLote, setModalEntradaLote] = useState(false);
   const [modalNovaBOM, setModalNovaBOM] = useState(false);
+  const [modalNovaOP, setModalNovaOP] = useState(false);
   const [itemSelecionadoLote, setItemSelecionadoLote] = useState(null);
   const [savingItem, setSavingItem] = useState(false);
 
@@ -254,7 +291,7 @@ function App() {
     dataEntrada: new Date().toLocaleDateString('pt-BR')
   });
 
-  // State for Building New BOM Tree Structure (Etapas + Consumíveis)
+  // State for Building New BOM Tree Structure
   const [novaBOMForm, setNovaBOMForm] = useState({
     nomeModelo: '',
     categoria: 'Balões Esportivos',
@@ -268,7 +305,18 @@ function App() {
     ]
   });
 
+  // State for Creating New Production Order (OP)
+  const [novaOPForm, setNovaOPForm] = useState({
+    codigoOP: `OP-2026-${String(Math.floor(Math.random() * 900) + 100)}`,
+    cliente: '',
+    bomModeloId: '',
+    quantidade: 1,
+    prioridade: 'Normal',
+    previsaoEntrega: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+  });
+
   const [bomSelecionadoId, setBomSelecionadoId] = useState(null);
+  const [opSelecionadaId, setOpSelecionadaId] = useState(null);
 
   // Hierarchical Modules Structure (Cascading)
   const modulosTree = [
@@ -282,13 +330,10 @@ function App() {
     },
     {
       id: 'producao',
-      nome: '2. Fábrica & Produção (OPs)',
+      nome: '2. Programação & Produção (PCP)',
       submodulos: [
-        { id: 'prod_ops', nome: '2.1 Emissão e Fila de OPs' },
-        { id: 'prod_corte', nome: '2.2 Etapa de Corte do Tecido/Envelope' },
-        { id: 'prod_costura', nome: '2.3 Etapa de Costura e Junção' },
-        { id: 'prod_testes', nome: '2.4 Teste de Inflagem e Pressão' },
-        { id: 'prod_cestos', nome: '2.5 Cesto, Queimadores e Válvulas' }
+        { id: 'prod_ops', nome: '2.1 Fila e Emissão de OPs' },
+        { id: 'prod_corte', nome: '2.2 Acompanhamento por Etapas' }
       ]
     },
     {
@@ -390,7 +435,31 @@ function App() {
     return () => unsub();
   }, [currentUser]);
 
-  // 4. Firestore Listener for Users (`usuarios`)
+  // 4. Firestore Listener for Production Orders (`ordens_producao`)
+  useEffect(() => {
+    if (!currentUser) return;
+
+    const unsub = onSnapshot(collection(db, 'ordens_producao'), async (snapshot) => {
+      if (snapshot.empty) {
+        console.log('Seeding initial Production Orders to Firestore...');
+        for (const op of INITIAL_OPS) {
+          await addDoc(collection(db, 'ordens_producao'), op);
+        }
+      } else {
+        const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        setOrdensProducao(docs);
+        if (!opSelecionadaId && docs.length > 0) {
+          setOpSelecionadaId(docs[0].id);
+        }
+      }
+    }, (err) => {
+      console.error("Firestore ordens_producao Error:", err);
+    });
+
+    return () => unsub();
+  }, [currentUser]);
+
+  // 5. Firestore Listener for Users (`usuarios`)
   useEffect(() => {
     if (!currentUser) return;
 
@@ -573,6 +642,90 @@ function App() {
     }
   };
 
+  // Create Production Order (OP) Linked to Selected BOM
+  const handleCreateOP = async (e) => {
+    e.preventDefault();
+    if (!novaOPForm.cliente || !novaOPForm.bomModeloId) {
+      alert("Selecione o cliente e o Modelo de Balão (BOM)!");
+      return;
+    }
+
+    setSavingItem(true);
+    try {
+      const selectedBOM = bomModelos.find(b => b.id === novaOPForm.bomModeloId);
+      const etapasIniciais = (selectedBOM?.etapas || []).map((et, index) => ({
+        nomeEtapa: et.nomeEtapa,
+        status: index === 0 ? 'Em Andamento' : 'Pendente',
+        responsavel: 'Equipe de Fábrica',
+        dataInicio: index === 0 ? new Date().toLocaleDateString('pt-BR') : '-'
+      }));
+
+      const opObj = {
+        codigoOP: novaOPForm.codigoOP,
+        cliente: novaOPForm.cliente,
+        modelo: selectedBOM ? selectedBOM.nomeModelo : 'Balão Custom',
+        bomModeloId: novaOPForm.bomModeloId,
+        quantidade: Number(novaOPForm.quantidade) || 1,
+        prioridade: novaOPForm.prioridade,
+        dataEmissao: new Date().toLocaleDateString('pt-BR'),
+        previsaoEntrega: novaOPForm.previsaoEntrega,
+        statusGeral: 'Em Produção',
+        etapaAtual: etapasIniciais[0]?.nomeEtapa || '1. Planejamento',
+        progressoPct: 15,
+        historicoEtapas: etapasIniciais
+      };
+
+      const docRef = await addDoc(collection(db, 'ordens_producao'), opObj);
+      setOpSelecionadaId(docRef.id);
+
+      setModalNovaOP(false);
+      setNovaOPForm({
+        codigoOP: `OP-2026-${String(Math.floor(Math.random() * 900) + 100)}`,
+        cliente: '',
+        bomModeloId: '',
+        quantidade: 1,
+        prioridade: 'Normal',
+        previsaoEntrega: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+      });
+    } catch (err) {
+      console.error("Erro ao criar Ordem de Produção:", err);
+      alert("Erro ao salvar OP no Firestore.");
+    } finally {
+      setSavingItem(false);
+    }
+  };
+
+  // Advance Stage of OP
+  const handleAdvanceOPEtapa = async (opDoc, etapaIdx) => {
+    try {
+      const opRef = doc(db, 'ordens_producao', opDoc.id);
+      const historico = [...(opDoc.historicoEtapas || [])];
+
+      // Mark current finished, next in progress
+      if (historico[etapaIdx]) {
+        historico[etapaIdx].status = 'Concluído';
+      }
+      if (historico[etapaIdx + 1]) {
+        historico[etapaIdx + 1].status = 'Em Andamento';
+        historico[etapaIdx + 1].dataInicio = new Date().toLocaleDateString('pt-BR');
+      }
+
+      const total = historico.length;
+      const concluídas = historico.filter(h => h.status === 'Concluído').length;
+      const pct = Math.round((concluídas / total) * 100);
+      const isTotalDone = concluídas === total;
+
+      await updateDoc(opRef, {
+        historicoEtapas: historico,
+        etapaAtual: isTotalDone ? 'Finalizado (Pronto ANAC)' : (historico[etapaIdx + 1]?.nomeEtapa || 'Final'),
+        statusGeral: isTotalDone ? 'Concluído' : 'Em Produção',
+        progressoPct: pct
+      });
+    } catch (err) {
+      console.error("Erro ao avançar etapa da OP:", err);
+    }
+  };
+
   // Dynamic Tree Handlers for New BOM Creation
   const handleAddEtapaToBOM = () => {
     setNovaBOMForm(prev => ({
@@ -612,7 +765,6 @@ function App() {
 
     setSavingItem(true);
     try {
-      // Map item details to consumiveis
       const etapasFormatadas = novaBOMForm.etapas.map(etapa => ({
         nomeEtapa: etapa.nomeEtapa,
         consumiveis: etapa.consumiveis.map(c => {
@@ -730,6 +882,7 @@ function App() {
   });
 
   const bomAtual = bomModelos.find(b => b.id === bomSelecionadoId) || bomModelos[0] || { nomeModelo: '', etapas: [] };
+  const opAtual = ordensProducao.find(o => o.id === opSelecionadaId) || ordensProducao[0] || { codigoOP: '', historicoEtapas: [] };
 
   if (loadingAuth) {
     return (
@@ -877,7 +1030,7 @@ function App() {
             onClick={() => setActiveTab('producao')}
           >
             <Factory size={18} />
-            <span>Ordens de Produção</span>
+            <span>Programação & Produção</span>
           </div>
           <div 
             className={`nav-item ${activeTab === 'estoque' ? 'active' : ''}`}
@@ -937,7 +1090,7 @@ function App() {
           <div>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>
               {activeTab === 'dashboard' && 'Painel Geral de Controle'}
-              {activeTab === 'producao' && 'Gestão de Produção'}
+              {activeTab === 'producao' && 'Programação & Controle de Produção (PCP)'}
               {activeTab === 'estoque' && 'Gestão de Estoque de Itens & Lotes'}
               {activeTab === 'bom' && 'Estrutura BOM de Engenharia (Bill of Materials)'}
               {activeTab === 'usuarios' && 'Estrutura de Acessos em Cascata (Módulos & Submódulos)'}
@@ -959,7 +1112,7 @@ function App() {
               <div className="stat-card">
                 <div>
                   <div className="stat-label">OPs em Andamento</div>
-                  <div className="stat-val" style={{ color: '#3b82f6' }}>12 Balões</div>
+                  <div className="stat-val" style={{ color: '#3b82f6' }}>{ordensProducao.length} Ordens</div>
                 </div>
                 <Factory size={32} color="#3b82f6" opacity={0.6} />
               </div>
@@ -991,6 +1144,180 @@ function App() {
               </div>
             </section>
           </>
+        )}
+
+        {/* TAB: PROGRAMAÇÃO & PRODUÇÃO (PCP) */}
+        {activeTab === 'producao' && (
+          <div style={{ display: 'grid', gridTemplateColumns: '360px 1fr', gap: '1.5rem' }}>
+            {/* Fila de Ordens de Produção (OPs) */}
+            <div className="card-panel" style={{ padding: '1.25rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                <h3 style={{ fontSize: '1rem', fontWeight: 'bold' }}>Fila de OPs em Produção</h3>
+                <button 
+                  onClick={() => setModalNovaOP(true)}
+                  style={{
+                    background: '#3b82f6',
+                    color: '#fff',
+                    border: 'none',
+                    padding: '0.45rem 0.75rem',
+                    borderRadius: '6px',
+                    fontSize: '0.75rem',
+                    fontWeight: 'bold',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.3rem'
+                  }}
+                >
+                  <PlusCircle size={14} /> Emitir OP
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {ordensProducao.map((op) => (
+                  <div 
+                    key={op.id}
+                    onClick={() => setOpSelecionadaId(op.id)}
+                    style={{
+                      padding: '1rem',
+                      borderRadius: '10px',
+                      background: op.id === opSelecionadaId ? 'rgba(59, 130, 246, 0.15)' : '#0f172a',
+                      border: '1px solid ' + (op.id === opSelecionadaId ? '#3b82f6' : '#334155'),
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontWeight: 'bold', fontSize: '0.95rem', color: '#38bdf8' }}>{op.codigoOP}</span>
+                      <span style={{
+                        fontSize: '0.7rem',
+                        padding: '0.15rem 0.5rem',
+                        borderRadius: '4px',
+                        background: op.prioridade === 'Urgente' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(59, 130, 246, 0.2)',
+                        color: op.prioridade === 'Urgente' ? '#ef4444' : '#60a5fa',
+                        fontWeight: 'bold'
+                      }}>
+                        {op.prioridade}
+                      </span>
+                    </div>
+
+                    <div style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#fff', marginTop: '0.4rem' }}>
+                      {op.cliente}
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.2rem' }}>
+                      {op.modelo} ({op.quantidade} un)
+                    </div>
+
+                    {/* Progress Bar */}
+                    <div style={{ marginTop: '0.8rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: '#94a3b8', marginBottom: '0.3rem' }}>
+                        <span>{op.etapaAtual}</span>
+                        <strong style={{ color: '#34d399' }}>{op.progressoPct}%</strong>
+                      </div>
+                      <div style={{ background: '#1e293b', borderRadius: '4px', height: '6px', overflow: 'hidden' }}>
+                        <div style={{ background: 'linear-gradient(90deg, #3b82f6, #10b981)', width: `${op.progressoPct}%`, height: '100%' }}></div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Painel do Apontamento de Etapas da OP Selecionada */}
+            <div className="card-panel">
+              <div className="panel-header" style={{ borderBottom: '1px solid #334155', paddingBottom: '1rem' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    <h2 style={{ fontSize: '1.3rem', fontWeight: 'bold', color: '#38bdf8' }}>{opAtual.codigoOP || 'Selecione uma OP'}</h2>
+                    <span className="status-pill status-corte" style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#34d399' }}>
+                      {opAtual.statusGeral}
+                    </span>
+                  </div>
+                  <p style={{ fontSize: '0.85rem', color: '#94a3b8', marginTop: '0.3rem' }}>
+                    Cliente: <strong style={{ color: '#fff' }}>{opAtual.cliente}</strong> • Modelo: <strong style={{ color: '#fff' }}>{opAtual.modelo}</strong> • Entrega: <strong style={{ color: '#f59e0b' }}>{opAtual.previsaoEntrega}</strong>
+                  </p>
+                </div>
+              </div>
+
+              {/* Fluxo de Apontamento Kanban / Timeline de Etapas */}
+              <div style={{ marginTop: '1.5rem' }}>
+                <h3 style={{ fontSize: '1rem', fontWeight: 'bold', marginBottom: '1rem', color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <Clock size={18} color="#3b82f6" /> Apontamento do Processo Produtivo
+                </h3>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                  {(opAtual.historicoEtapas || []).map((etapa, idx) => {
+                    const isDone = etapa.status === 'Concluído';
+                    const isInProgress = etapa.status === 'Em Andamento';
+
+                    return (
+                      <div 
+                        key={idx}
+                        style={{
+                          background: isInProgress ? 'rgba(59, 130, 246, 0.08)' : (isDone ? 'rgba(16, 185, 129, 0.05)' : '#0f172a'),
+                          border: '1px solid ' + (isInProgress ? '#3b82f6' : (isDone ? '#10b981' : '#334155')),
+                          borderRadius: '10px',
+                          padding: '1.2rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          transition: 'all 0.2s ease'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                          <div style={{
+                            width: '38px', height: '38px', borderRadius: '50%',
+                            background: isDone ? 'rgba(16, 185, 129, 0.2)' : (isInProgress ? 'rgba(59, 130, 246, 0.2)' : '#1e293b'),
+                            display: 'flex', alignItems: 'center', justifyContent: 'center'
+                          }}>
+                            {isDone ? <CheckCircle size={20} color="#10b981" /> : (isInProgress ? <PlayCircle size={20} color="#3b82f6" /> : <PauseCircle size={20} color="#64748b" />)}
+                          </div>
+
+                          <div>
+                            <div style={{ fontWeight: 'bold', fontSize: '1rem', color: isDone ? '#34d399' : (isInProgress ? '#60a5fa' : '#94a3b8') }}>
+                              {etapa.nomeEtapa}
+                            </div>
+                            <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '0.2rem' }}>
+                              Resp: <strong style={{ color: '#cbd5e1' }}>{etapa.responsavel}</strong> | Início: <strong style={{ color: '#cbd5e1' }}>{etapa.dataInicio}</strong>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div>
+                          {isDone ? (
+                            <span style={{ fontSize: '0.8rem', color: '#10b981', fontWeight: 'bold', background: 'rgba(16, 185, 129, 0.1)', padding: '0.4rem 0.8rem', borderRadius: '6px' }}>
+                              Etapa Concluída
+                            </span>
+                          ) : isInProgress ? (
+                            <button 
+                              onClick={() => handleAdvanceOPEtapa(opAtual, idx)}
+                              style={{
+                                background: '#10b981',
+                                color: '#fff',
+                                border: 'none',
+                                padding: '0.5rem 1rem',
+                                borderRadius: '6px',
+                                fontWeight: 'bold',
+                                fontSize: '0.85rem',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.4rem'
+                              }}
+                            >
+                              Finalizar Etapa <ArrowRight size={16} />
+                            </button>
+                          ) : (
+                            <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Aguardando Etapa Anterior</span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* TAB: ESTOQUE DE ITENS & LOTES */}
@@ -1435,6 +1762,125 @@ function App() {
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL CRIAR NOVA ORDEM DE PRODUÇÃO (OP) VINCULADA Á BOM */}
+        {modalNovaOP && (
+          <div style={{
+            position: 'fixed',
+            top: 0, left: 0, right: 0, bottom: 0,
+            background: 'rgba(0,0,0,0.8)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 1000
+          }}>
+            <div style={{
+              background: '#1e293b',
+              border: '1px solid #3b82f6',
+              padding: '2rem',
+              borderRadius: '16px',
+              width: '520px',
+              color: '#fff',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.6)'
+            }}>
+              <h3 style={{ fontSize: '1.25rem', marginBottom: '0.3rem', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Factory size={22} color="#3b82f6" /> Emissão de Ordem de Produção (OP)
+              </h3>
+              <p style={{ color: '#94a3b8', fontSize: '0.85rem', marginBottom: '1.5rem' }}>
+                Vincule uma estrutura técnica BOM cadastrada para gerar as etapas da fábrica.
+              </p>
+
+              <form onSubmit={handleCreateOP} style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Código da OP</label>
+                  <input 
+                    type="text" required
+                    value={novaOPForm.codigoOP}
+                    onChange={(e) => setNovaOPForm({ ...novaOPForm, codigoOP: e.target.value })}
+                    style={{ width: '100%', padding: '0.65rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#38bdf8', fontWeight: 'bold' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Nome do Cliente / Piloto</label>
+                  <input 
+                    type="text" required placeholder="Ex: Aeroclube de Balonismo SP"
+                    value={novaOPForm.cliente}
+                    onChange={(e) => setNovaOPForm({ ...novaOPForm, cliente: e.target.value })}
+                    style={{ width: '100%', padding: '0.65rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Modelo de Balão (BOM de Engenharia)</label>
+                  <select 
+                    required
+                    value={novaOPForm.bomModeloId}
+                    onChange={(e) => setNovaOPForm({ ...novaOPForm, bomModeloId: e.target.value })}
+                    style={{ width: '100%', padding: '0.65rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                  >
+                    <option value="">Selecione o Modelo de Balão (BOM)...</option>
+                    {bomModelos.map(bom => (
+                      <option key={bom.id} value={bom.id}>
+                        {bom.nomeModelo} ({(bom.etapas || []).length} Etapas)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Quantidade de Balões</label>
+                    <input 
+                      type="number" min="1" required
+                      value={novaOPForm.quantidade}
+                      onChange={(e) => setNovaOPForm({ ...novaOPForm, quantidade: e.target.value })}
+                      style={{ width: '100%', padding: '0.65rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Prioridade</label>
+                    <select 
+                      value={novaOPForm.prioridade}
+                      onChange={(e) => setNovaOPForm({ ...novaOPForm, prioridade: e.target.value })}
+                      style={{ width: '100%', padding: '0.65rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                    >
+                      <option value="Normal">Normal</option>
+                      <option value="Alta">Alta</option>
+                      <option value="Urgente">Urgente</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Previsão de Entrega Final</label>
+                  <input 
+                    type="date" required
+                    value={novaOPForm.previsaoEntrega}
+                    onChange={(e) => setNovaOPForm({ ...novaOPForm, previsaoEntrega: e.target.value })}
+                    style={{ width: '100%', padding: '0.65rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', marginTop: '1rem' }}>
+                  <button 
+                    type="button" 
+                    onClick={() => setModalNovaOP(false)}
+                    style={{ padding: '0.6rem 1rem', background: 'transparent', border: '1px solid #334155', color: '#fff', borderRadius: '6px', cursor: 'pointer' }}
+                  >
+                    Cancelar
+                  </button>
+                  <button 
+                    type="submit" 
+                    disabled={savingItem}
+                    style={{ padding: '0.6rem 1.2rem', background: '#3b82f6', border: 'none', color: '#fff', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
+                  >
+                    {savingItem ? 'Gerando OP...' : 'Lançar Ordem na Fábrica'}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}
