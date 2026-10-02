@@ -592,26 +592,599 @@ function App() {
     return () => unsub();
   }, [currentUser]);
 
-  // 5. Firestore Listener for Commercial Proposals (`propostas_comerciais`)
+  // 5. Firestore Listener for Users (`usuarios`)
   useEffect(() => {
     if (!currentUser) return;
 
-    const unsub = onSnapshot(collection(db, 'propostas_comerciais'), async (snapshot) => {
+    const unsub = onSnapshot(collection(db, 'usuarios'), async (snapshot) => {
       if (snapshot.empty) {
-        console.log('Seeding initial Commercial Proposals to Firestore...');
-        for (const prop of INITIAL_PROPOSTAS) {
-          await addDoc(collection(db, 'propostas_comerciais'), prop);
-        }
+        console.log('Seeding Master Admin User to Firestore...');
+        const masterUser = {
+          nome: 'Angelo Dallagnol', 
+          email: 'grupodallax@gmail.com', 
+          funcao: 'ADMIN MASTER',
+          isMaster: true,
+          primeiroAcesso: false,
+          permissoes: {
+            dash_geral: 'full', dash_relatorios: 'full',
+            vendas_propostas: 'full', vendas_clientes: 'full',
+            prog_fila: 'full', prog_acompanhamento: 'full',
+            apt_inicio: 'full', apt_consumo: 'full',
+            est_itens: 'full', est_lotes: 'full',
+            bom_modelos: 'full', bom_simulacao: 'full'
+          }
+        };
+        const docRef = await addDoc(collection(db, 'usuarios'), masterUser);
+        setUsuarioSelecionadoId(docRef.id);
       } else {
         const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        setPropostasComerciais(docs);
+        setUsuarios(docs);
+        if (!usuarioSelecionadoId && docs.length > 0) {
+          setUsuarioSelecionadoId(docs[0].id);
+        }
+
+        const currentDoc = docs.find(u => u.email?.toLowerCase() === currentUser?.email?.toLowerCase());
+        if (currentDoc && currentDoc.primeiroAcesso) {
+          setIsFirstLogin(true);
+        }
       }
     }, (err) => {
-      console.error("Firestore propostas_comerciais Error:", err);
+      console.error("Firestore usuarios Error:", err);
     });
 
     return () => unsub();
   }, [currentUser]);
+
+  const usuarioAtual = usuarios.find(u => u.id === usuarioSelecionadoId) || usuarios[0] || {};
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+
+    if (!loginPassword || loginPassword.trim() === '') {
+      setAuthError('Por favor, digite a sua senha de acesso.');
+      return;
+    }
+
+    try {
+      await signInWithEmailAndPassword(auth, loginEmail, loginPassword);
+    } catch (err) {
+      console.error("Erro no Auth Firebase:", err.code, err.message);
+      if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
+        setAuthError('E-mail ou senha temporária incorretos.');
+      } else if (err.code === 'auth/too-many-requests') {
+        setAuthError('Muitas tentativas malsucedidas. Tente novamente mais tarde.');
+      } else {
+        setAuthError('Erro na autenticação: ' + (err.message || 'Verifique suas credenciais.'));
+      }
+    }
+  };
+
+  const handleCreateUserWithTempPassword = async (e) => {
+    e.preventDefault();
+    if (!novoUsuario.nome || !novoUsuario.email || !novoUsuario.senhaTemporaria) return;
+
+    try {
+      const userObj = {
+        nome: novoUsuario.nome,
+        email: novoUsuario.email,
+        funcao: novoUsuario.funcao,
+        isMaster: false,
+        primeiroAcesso: true,
+        senhaTemporaria: novoUsuario.senhaTemporaria,
+        permissoes: {
+          vendas_propostas: 'full', vendas_clientes: 'read',
+          dash_geral: 'read', dash_relatorios: 'none',
+          prog_fila: 'read', prog_acompanhamento: 'read',
+          apt_inicio: 'full', apt_consumo: 'full',
+          est_itens: 'read', est_lotes: 'none',
+          bom_modelos: 'read', bom_simulacao: 'none'
+        }
+      };
+
+      await addDoc(collection(db, 'usuarios'), userObj);
+
+      setNovoUsuario({
+        nome: '',
+        email: '',
+        funcao: 'Operador de Fábrica',
+        senhaTemporaria: 'Temp1234!'
+      });
+      setModalNovoUsuario(false);
+    } catch (err) {
+      console.error("Erro ao salvar usuário no Firestore:", err);
+      alert("Erro ao salvar usuário no banco de dados.");
+    }
+  };
+
+  const handleCreateItemEstoque = async (e) => {
+    e.preventDefault();
+    if (!novoItemForm.codigo || !novoItemForm.nome) return;
+
+    setSavingItem(true);
+    try {
+      const qtd = Number(novoItemForm.qtdInicial) || 0;
+      const itemObj = {
+        codigo: novoItemForm.codigo,
+        nome: novoItemForm.nome,
+        categoria: novoItemForm.categoria,
+        unidade: novoItemForm.unidade,
+        quantidadeTotal: qtd,
+        estoqueMinimo: Number(novoItemForm.estoqueMinimo),
+        estoqueMaximo: Number(novoItemForm.estoqueMaximo),
+        localizacao: novoItemForm.localizacao,
+        lotes: qtd > 0 ? [{
+          numLote: novoItemForm.loteInicial || 'LT-2026-01',
+          qtd: qtd,
+          dataEntrada: new Date().toLocaleDateString('pt-BR'),
+          fornecedor: novoItemForm.fornecedorInicial || 'Fornecedor Padrão'
+        }] : []
+      };
+
+      await addDoc(collection(db, 'itens_estoque'), itemObj);
+
+      setModalNovoItem(false);
+      setNovoItemForm({
+        codigo: '',
+        nome: '',
+        categoria: 'Tecidos & Envelopes',
+        unidade: 'Metros',
+        estoqueMinimo: 100,
+        estoqueMaximo: 1000,
+        localizacao: 'Galpão A',
+        qtdInicial: 0,
+        loteInicial: 'LT-2026-01',
+        fornecedorInicial: 'Fornecedor Exemplo'
+      });
+    } catch (err) {
+      console.error("Erro ao criar item no Firestore:", err);
+      alert("Erro ao salvar item no banco de dados.");
+    } finally {
+      setSavingItem(false);
+    }
+  };
+
+  const handleAddLoteEntrada = async (e) => {
+    e.preventDefault();
+    if (!itemSelecionadoLote || !novoLoteForm.numLote || novoLoteForm.qtd <= 0) return;
+
+    setSavingItem(true);
+    try {
+      const qtdNova = Number(novoLoteForm.qtd);
+      const novoLote = {
+        numLote: novoLoteForm.numLote,
+        qtd: qtdNova,
+        dataEntrada: novoLoteForm.dataEntrada,
+        fornecedor: novoLoteForm.fornecedor
+      };
+
+      const itemRef = doc(db, 'itens_estoque', itemSelecionadoLote.id);
+      const novaQtdTotal = (itemSelecionadoLote.quantidadeTotal || 0) + qtdNova;
+      const lotesAtualizados = [novoLote, ...(itemSelecionadoLote.lotes || [])];
+
+      await updateDoc(itemRef, {
+        quantidadeTotal: novaQtdTotal,
+        lotes: lotesAtualizados
+      });
+
+      setModalEntradaLote(false);
+      setNovoLoteForm({ numLote: '', qtd: 0, fornecedor: '', dataEntrada: new Date().toLocaleDateString('pt-BR') });
+    } catch (err) {
+      console.error("Erro ao dar entrada no lote:", err);
+      alert("Erro ao registrar entrada de lote no banco de dados.");
+    } finally {
+      setSavingItem(false);
+    }
+  };
+
+  const handleStartStage = async (opDoc, etapaIdx) => {
+    try {
+      const opRef = doc(db, 'ordens_producao', opDoc.id);
+      const historico = [...(opDoc.historicoEtapas || [])];
+
+      if (historico[etapaIdx]) {
+        historico[etapaIdx].status = 'Em Andamento';
+        historico[etapaIdx].dataInicio = new Date().toLocaleDateString('pt-BR') + ' ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      }
+
+      await updateDoc(opRef, {
+        historicoEtapas: historico,
+        etapaAtual: historico[etapaIdx].nomeEtapa,
+        statusGeral: 'Em Produção'
+      });
+    } catch (err) {
+      console.error("Erro ao iniciar etapa:", err);
+    }
+  };
+
+  const handleOpenApontamentoModal = (opDoc, etapaIdx) => {
+    setOpApontando(opDoc);
+    setEtapaIndexApontando(etapaIdx);
+    setApontamentoForm({
+      responsavel: 'Carlos Silva (Operador Fábrica)',
+      itemCodigoConsumo: '',
+      numLoteConsumo: '',
+      qtdConsumida: 0
+    });
+    setModalApontarFabrica(true);
+  };
+
+  const handleConfirmApontamentoEFinalizar = async (e) => {
+    e.preventDefault();
+    if (!opApontando || etapaIndexApontando === null) return;
+
+    setSavingItem(true);
+    try {
+      const opRef = doc(db, 'ordens_producao', opApontando.id);
+      const historico = [...(opApontando.historicoEtapas || [])];
+      const etapaAtualObj = historico[etapaIndexApontando];
+
+      if (apontamentoForm.itemCodigoConsumo && apontamentoForm.qtdConsumida > 0) {
+        const itemInDB = itensEstoque.find(i => i.codigo === apontamentoForm.itemCodigoConsumo);
+        if (itemInDB) {
+          const itemRef = doc(db, 'itens_estoque', itemInDB.id);
+          const novaQtdTotal = Math.max(0, (itemInDB.quantidadeTotal || 0) - Number(apontamentoForm.qtdConsumida));
+          
+          const lotesAtualizados = (itemInDB.lotes || []).map(l => {
+            if (l.numLote === apontamentoForm.numLoteConsumo) {
+              return { ...l, qtd: Math.max(0, l.qtd - Number(apontamentoForm.qtdConsumida)) };
+            }
+            return l;
+          });
+
+          await updateDoc(itemRef, {
+            quantidadeTotal: novaQtdTotal,
+            lotes: lotesAtualizados
+          });
+        }
+
+        const consumoRegistro = {
+          itemCodigo: apontamentoForm.itemCodigoConsumo,
+          nome: itensEstoque.find(i => i.codigo === apontamentoForm.itemCodigoConsumo)?.nome || 'Insumo',
+          numLote: apontamentoForm.numLoteConsumo || 'S/L',
+          qtdConsumida: Number(apontamentoForm.qtdConsumida),
+          unidade: itensEstoque.find(i => i.codigo === apontamentoForm.itemCodigoConsumo)?.unidade || 'Un'
+        };
+
+        if (!etapaAtualObj.insumosConsumidos) etapaAtualObj.insumosConsumidos = [];
+        etapaAtualObj.insumosConsumidos.push(consumoRegistro);
+      }
+
+      etapaAtualObj.status = 'Concluído';
+      etapaAtualObj.dataFim = new Date().toLocaleDateString('pt-BR') + ' ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      etapaAtualObj.responsavel = apontamentoForm.responsavel;
+
+      if (historico[etapaIndexApontando + 1]) {
+        historico[etapaIndexApontando + 1].status = 'Pendente';
+      }
+
+      const total = historico.length;
+      const concluídas = historico.filter(h => h.status === 'Concluído').length;
+      const pct = Math.round((concluídas / total) * 100);
+      const isTotalDone = concluídas === total;
+
+      await updateDoc(opRef, {
+        historicoEtapas: historico,
+        etapaAtual: isTotalDone ? 'Finalizado (Pronto ANAC)' : (historico[etapaIndexApontando + 1]?.nomeEtapa || 'Final'),
+        statusGeral: isTotalDone ? 'Concluído' : 'Em Produção',
+        progressoPct: pct
+      });
+
+      setModalApontarFabrica(false);
+    } catch (err) {
+      console.error("Erro ao apontar consumo e finalizar etapa:", err);
+      alert("Erro ao gravar apontamento da fábrica.");
+    } finally {
+      setSavingItem(false);
+    }
+  };
+
+  const handleCreateOP = async (e) => {
+    e.preventDefault();
+    if (!novaOPForm.cliente || !novaOPForm.bomModeloId) {
+      alert("Selecione o cliente e o Modelo de Balão (BOM)!");
+      return;
+    }
+
+    setSavingItem(true);
+    try {
+      const selectedBOM = bomModelos.find(b => b.id === novaOPForm.bomModeloId);
+      const etapasIniciais = (selectedBOM?.etapas || []).map((et, index) => ({
+        nomeEtapa: et.nomeEtapa,
+        status: index === 0 ? 'Pendente' : 'Pendente',
+        responsavel: 'Equipe de Fábrica',
+        dataInicio: '-',
+        dataFim: '-',
+        insumosConsumidos: []
+      }));
+
+      const opObj = {
+        codigoOP: novaOPForm.codigoOP,
+        cliente: novaOPForm.cliente,
+        modelo: selectedBOM ? selectedBOM.nomeModelo : 'Balão Custom',
+        bomModeloId: novaOPForm.bomModeloId,
+        quantidade: Number(novaOPForm.quantidade) || 1,
+        prioridade: novaOPForm.prioridade,
+        dataEmissao: new Date().toLocaleDateString('pt-BR'),
+        previsaoEntrega: novaOPForm.previsaoEntrega,
+        statusGeral: 'Programado',
+        etapaAtual: etapasIniciais[0]?.nomeEtapa || '1. Corte do Envelope',
+        progressoPct: 0,
+        historicoEtapas: etapasIniciais
+      };
+
+      const docRef = await addDoc(collection(db, 'ordens_producao'), opObj);
+      setOpSelecionadaId(docRef.id);
+
+      setModalNovaOP(false);
+      setNovaOPForm({
+        codigoOP: `OP-2026-${String(Math.floor(Math.random() * 900) + 100)}`,
+        cliente: '',
+        bomModeloId: '',
+        quantidade: 1,
+        prioridade: 'Normal',
+        previsaoEntrega: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+      });
+    } catch (err) {
+      console.error("Erro ao criar Ordem de Produção:", err);
+      alert("Erro ao salvar OP no Firestore.");
+    } finally {
+      setSavingItem(false);
+    }
+  };
+
+  const handleAddEtapaToBOM = () => {
+    setNovaBOMForm(prev => ({
+      ...prev,
+      etapas: [
+        ...prev.etapas,
+        {
+          nomeEtapa: `${prev.etapas.length + 1}. Nova Etapa de Fabricação`,
+          consumiveis: [{ itemCodigo: '', qtdNecessaria: 1 }]
+        }
+      ]
+    }));
+  };
+
+  const handleAddConsumivelToEtapa = (etapaIndex) => {
+    setNovaBOMForm(prev => {
+      const novasEtapas = [...prev.etapas];
+      novasEtapas[etapaIndex].consumiveis.push({ itemCodigo: '', qtdNecessaria: 1 });
+      return { ...prev, etapas: novasEtapas };
+    });
+  };
+
+  const handleRemoveConsumivelFromEtapa = (etapaIndex, consumivelIndex) => {
+    setNovaBOMForm(prev => {
+      const novasEtapas = [...prev.etapas];
+      novasEtapas[etapaIndex].consumiveis = novasEtapas[etapaIndex].consumiveis.filter((_, idx) => idx !== consumivelIndex);
+      return { ...prev, etapas: novasEtapas };
+    });
+  };
+
+  const handleCreateBOMStructure = async (e) => {
+    e.preventDefault();
+    if (!novaBOMForm.nomeModelo) {
+      alert("Informe o nome do modelo de balão!");
+      return;
+    }
+
+    setSavingItem(true);
+    try {
+      const etapasFormatadas = novaBOMForm.etapas.map(etapa => ({
+        nomeEtapa: etapa.nomeEtapa,
+        consumiveis: etapa.consumiveis.map(c => {
+          const itemCadastrado = itensEstoque.find(i => i.codigo === c.itemCodigo);
+          return {
+            codigo: c.itemCodigo,
+            nome: itemCadastrado ? itemCadastrado.nome : 'Item Desconhecido',
+            qtdNecessaria: Number(c.qtdNecessaria) || 1,
+            unidade: itemCadastrado ? itemCadastrado.unidade : 'Unidades'
+          };
+        })
+      }));
+
+      const bomObj = {
+        nomeModelo: novaBOMForm.nomeModelo,
+        categoria: novaBOMForm.categoria,
+        etapas: etapasFormatadas
+      };
+
+      const docRef = await addDoc(collection(db, 'bom_estruturas'), bomObj);
+      setBomSelecionadoId(docRef.id);
+
+      setModalNovaBOM(false);
+      setNovaBOMForm({
+        nomeModelo: '',
+        categoria: 'Balões Esportivos',
+        etapas: [
+          {
+            nomeEtapa: '1. Corte do Envelope',
+            consumiveis: [{ itemCodigo: '', qtdNecessaria: 1 }]
+          }
+        ]
+      });
+    } catch (err) {
+      console.error("Erro ao salvar BOM no Firestore:", err);
+      alert("Erro ao salvar Estrutura BOM no banco de dados.");
+    } finally {
+      setSavingItem(false);
+    }
+  };
+
+  const handleCreateProposta = async (e) => {
+    e.preventDefault();
+    if (!novaPropostaForm.cliente || !novaPropostaForm.modeloBOM) return;
+
+    try {
+      const qtd = Number(novaPropostaForm.quantidade) || 1;
+      const unit = Number(novaPropostaForm.valorUnitario) || 0;
+      const desc = Number(novaPropostaForm.desconto) || 0;
+      const total = (qtd * unit) - desc;
+
+      const propObj = {
+        numeroProposta: novaPropostaForm.numeroProposta || `PROP-2026-${String(Math.floor(Math.random() * 900) + 100)}`,
+        cliente: novaPropostaForm.cliente,
+        contato: novaPropostaForm.contato || 'Responsável Comercial',
+        email: novaPropostaForm.email || '',
+        telefone: novaPropostaForm.telefone || '',
+        modeloBOM: novaPropostaForm.modeloBOM,
+        quantidade: qtd,
+        valorUnitario: unit,
+        desconto: desc,
+        valorTotal: total,
+        condicaoPagamento: novaPropostaForm.condicaoPagamento,
+        prazoEntregaDias: Number(novaPropostaForm.prazoEntregaDias) || 30,
+        validadeDias: Number(novaPropostaForm.validadeDias) || 15,
+        dataEmissao: new Date().toLocaleDateString('pt-BR'),
+        status: 'Enviada',
+        observacoes: novaPropostaForm.observacoes || ''
+      };
+
+      await addDoc(collection(db, 'propostas_comerciais'), propObj);
+
+      setModalNovaProposta(false);
+      setNovaPropostaForm({
+        numeroProposta: `PROP-2026-${String(Math.floor(Math.random() * 900) + 100)}`,
+        cliente: '',
+        contato: '',
+        email: '',
+        telefone: '',
+        modeloBOM: '',
+        quantidade: 1,
+        valorUnitario: 125000,
+        desconto: 0,
+        condicaoPagamento: '50% Entrada + 50% na Entrega com Vistoria ANAC',
+        prazoEntregaDias: 30,
+        validadeDias: 15,
+        observacoes: 'Proposta sujeita à aprovação cadastral e disponibilidade dos lotes de nylon resinado 40D.'
+      });
+    } catch (err) {
+      console.error("Erro ao criar proposta no Firestore:", err);
+      alert("Erro ao criar proposta comercial.");
+    }
+  };
+
+  const handleMudarStatusProposta = async (propostaId, novoStatus) => {
+    try {
+      const propRef = doc(db, 'propostas_comerciais', propostaId);
+      await updateDoc(propRef, { status: novoStatus });
+
+      if (propostaVisualizando && propostaVisualizando.id === propostaId) {
+        setPropostaVisualizando({ ...propostaVisualizando, status: novoStatus });
+      }
+    } catch (err) {
+      console.error("Erro ao atualizar status da proposta:", err);
+      alert("Erro ao atualizar status.");
+    }
+  };
+
+  const handleGerarOPDaProposta = async (proposta) => {
+    try {
+      const novaOP = {
+        codigoOP: `OP-2026-${String(Math.floor(Math.random() * 900) + 100)}`,
+        cliente: proposta.cliente,
+        modelo: proposta.modeloBOM,
+        quantidade: proposta.quantidade,
+        prioridade: 'Normal',
+        dataEmissao: new Date().toLocaleDateString('pt-BR'),
+        previsaoEntrega: new Date(Date.now() + proposta.prazoEntregaDias * 24 * 60 * 60 * 1000).toLocaleDateString('pt-BR'),
+        statusGeral: 'Em Produção',
+        etapaAtual: '1. Corte do Envelope',
+        progressoPct: 0,
+        historicoEtapas: [
+          { nomeEtapa: '1. Corte do Envelope', status: 'Em Andamento', responsavel: 'Carlos Silva', dataInicio: new Date().toLocaleDateString('pt-BR'), dataFim: '-', insumosConsumidos: [] },
+          { nomeEtapa: '2. Costura e Cordoaria', status: 'Pendente', responsavel: 'Maria Santos', dataInicio: '-', dataFim: '-', insumosConsumidos: [] },
+          { nomeEtapa: '3. Montagem do Cesto & Queimador', status: 'Pendente', responsavel: 'Roberto Lima', dataInicio: '-', dataFim: '-', insumosConsumidos: [] }
+        ]
+      };
+
+      await addDoc(collection(db, 'ordens_producao'), novaOP);
+      await handleMudarStatusProposta(proposta.id, 'Aprovada');
+      alert(`Ordem de Produção ${novaOP.codigoOP} gerada com sucesso e vinculada à fábrica!`);
+      setActiveTab('programacao');
+    } catch (err) {
+      console.error("Erro ao gerar OP:", err);
+      alert("Erro ao gerar Ordem de Produção.");
+    }
+  };
+
+  const handleUpdateFirstPassword = async (e) => {
+    e.preventDefault();
+    setResetError('');
+    setResetSuccess('');
+
+    if (newPassword.length < 6) {
+      setResetError('A nova senha deve ter no mínimo 6 caracteres.');
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setResetError('As senhas não coincidem.');
+      return;
+    }
+
+    try {
+      if (auth.currentUser) {
+        await updatePassword(auth.currentUser, newPassword);
+      }
+      
+      const foundUser = usuarios.find(u => u.email.toLowerCase() === currentUser?.email?.toLowerCase());
+      if (foundUser) {
+        await updateDoc(doc(db, 'usuarios', foundUser.id), {
+          primeiroAcesso: false,
+          senhaTemporaria: null
+        });
+      }
+
+      setResetSuccess('Senha definitiva salva com sucesso!');
+      setTimeout(() => {
+        setIsFirstLogin(false);
+      }, 1200);
+    } catch (err) {
+      console.error(err);
+      setResetError('Erro ao atualizar a senha: ' + err.message);
+    }
+  };
+
+  const handleLogout = async () => {
+    await signOut(auth);
+    setCurrentUser(null);
+    setIsFirstLogin(false);
+  };
+
+  const toggleAccordion = (modId) => {
+    setModulosAbertos(prev => ({ ...prev, [modId]: !prev[modId] }));
+  };
+
+  const setSubmoduloLevel = async (subId, level) => {
+    if (!usuarioSelecionadoId) return;
+
+    try {
+      const userRef = doc(db, 'usuarios', usuarioSelecionadoId);
+      const targetUser = usuarios.find(u => u.id === usuarioSelecionadoId);
+      if (targetUser) {
+        const novasPermissoes = {
+          ...(targetUser.permissoes || {}),
+          [subId]: level
+        };
+        await updateDoc(userRef, { permissoes: novasPermissoes });
+      }
+    } catch (err) {
+      console.error("Erro ao atualizar permissão no Firestore:", err);
+    }
+  };
+
+  const itensEstoqueFiltrados = itensEstoque.filter(item => {
+    const matchBusca = (item.nome || '').toLowerCase().includes(buscaEstoque.toLowerCase()) || 
+                       (item.codigo || '').toLowerCase().includes(buscaEstoque.toLowerCase()) ||
+                       (item.localizacao || '').toLowerCase().includes(buscaEstoque.toLowerCase());
+    const matchCat = categoriaFiltro === 'todos' || item.categoria === categoriaFiltro;
+    return matchBusca && matchCat;
+  });
+
+  const bomAtual = bomModelos.find(b => b.id === bomSelecionadoId) || bomModelos[0] || { nomeModelo: '', etapas: [] };
+  const opAtual = ordensProducao.find(o => o.id === opSelecionadaId) || ordensProducao[0] || { codigoOP: '', historicoEtapas: [] };
 
 
   if (loadingAuth) {
