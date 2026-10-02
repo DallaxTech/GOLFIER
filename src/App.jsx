@@ -2972,10 +2972,26 @@ function App() {
                       type="text" placeholder="A-01"
                       value={novoItemForm.localizacao}
                       onChange={(e) => setNovoItemForm({ ...novoItemForm, localizacao: e.target.value })}
-                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
-                    />
-                  </div>
+                <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', marginTop: '1rem' }}>
+                  <button 
+                    type="button" 
+                    onClick={() => setModalNovoItem(false)}
+                    style={{ padding: '0.6rem 1rem', background: 'transparent', border: '1px solid #334155', color: '#fff', borderRadius: '6px', cursor: 'pointer' }}
+                  >
+                    Cancelar
+                  </button>
+                  <button 
+                    type="submit"
+                    disabled={savingItem}
+                    style={{ padding: '0.6rem 1rem', background: '#3b82f6', border: 'none', color: '#fff', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
+                  >
+                    {savingItem ? 'Salvando...' : 'Salvar Item'}
+                  </button>
                 </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         {/* MODAL: ELABORAR NOVA PROPOSTA COMERCIAL */}
         {modalNovaProposta && (
