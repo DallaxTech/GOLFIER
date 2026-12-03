@@ -1,8 +1,746 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model — ERP Golfier Balloons
+    // ===============================================================
+    //
+    // Auth: Firebase Email/Password authentication (request.auth != null).
+    // Master Admin: Custom claim `admin == true` OR bootstrap email
+    //               `grupodallax@gmail.com`.
+    //
+    // Collection: itens_estoque
+    // Document ID: Auto-generated
+    // Fields:
+    //   - codigo: string (required, 1..60, immutable) - SKU / item code
+    //   - nome: string (required, 1..200) - Item name/description
+    //   - categoria: string (required, enum) - Stock category
+    //   - unidade: string (required, enum) - Unit of measure
+    //   - quantidadeTotal: number (required, 0..100000000) - Total stock balance
+    //   - estoqueMinimo: number (required, 0..100000000) - Min threshold
+    //   - estoqueMaximo: number (required, 0..100000000) - Max threshold
+    //   - localizacao: string (required, 0..150) - Warehouse location
+    //   - lotes: list<map> (required, max 500) - Active stock lots
+    //       { numLote, qtd, dataEntrada, fornecedor }
+    //
+    // Collection: bom_estruturas
+    // Document ID: Auto-generated
+    // Fields:
+    //   - nomeModelo: string (required, 1..200) - Balloon model name
+    //   - categoria: string (required, enum) - Balloon category
+    //   - etapas: list<map> (required, 1..50) - Manufacturing stages
+    //       { nomeEtapa, consumiveis: list<{ codigo, nome, qtdNecessaria, unidade }> }
+    //
+    // Collection: ordens_producao
+    // Document ID: Auto-generated
+    // Fields:
+    //   - codigoOP: string (required, 1..60, immutable) - Production order code
+    //   - propostaOrigem: string | null (optional, 0..80, immutable) - Source proposal
+    //   - cliente: string (required, 1..200, immutable) - Client name
+    //   - modelo: string (required, 1..200, immutable) - Balloon model name
+    //   - bomModeloId: string | null (optional, 0..100, immutable) - BOM doc ID
+    //   - quantidade: number (required, 1..10000, immutable) - Balloon qty
+    //   - prioridade: string (required, enum) - Normal | Alta | Urgente
+    //   - dataEmissao: string (required, 1..40, immutable) - Issue date
+    //   - previsaoEntrega: string (required, 1..40) - Expected delivery date
+    //   - statusGeral: string (required, enum) - Programado | Em Produção | Concluído
+    //   - etapaAtual: string (required, 1..150) - Current stage name
+    //   - progressoPct: number (required, 0..100) - Completion percentage
+    //   - historicoEtapas: list<map> (required, 0..50) - Stage execution log
+    //
+    // Collection: propostas_comerciais
+    // Document ID: Auto-generated
+    // Fields:
+    //   - numeroProposta: string (required, 1..60) - Proposal code
+    //   - clienteId: string | null (optional, 0..100) - Linked client doc ID
+    //   - cliente: string (required, 1..200) - Client company/name
+    //   - contato: string (required, 0..150) - Contact person
+    //   - email: string (required, 0..150, empty or valid email) - Contact email
+    //   - telefone: string (required, 0..50) - Contact phone
+    //   - vendedor: string (required, 1..150) - Salesperson
+    //   - modeloBOM: string (required, 1..200) - BOM model name
+    //   - quantidade: number (required, 1..10000) - Quantity
+    //   - valorUnitario: number (required, 0..1000000000) - Unit price (BRL)
+    //   - desconto: number (required, 0..1000000000) - Discount (BRL)
+    //   - valorTotal: number (required, 0..1000000000) - Total value (BRL)
+    //   - condicaoPagamento: string (required, 0..400) - Payment terms
+    //   - prazoEntregaDias: number (required, 1..3650) - Lead time in days
+    //   - validadeDias: number (required, 1..3650) - Validity in days
+    //   - dataEmissao: string (required, 1..40, immutable) - Issue date
+    //   - status: string (required, enum) - Pipeline stage
+    //   - observacoes: string (required, 0..3000) - Notes
+    //   - codigoOPGerada: string (optional, 1..60) - Generated OP code
+    //
+    // Collection: clientes_comerciais
+    // Document ID: Auto-generated
+    // Fields:
+    //   - razaoSocial: string (required, 1..200) - Company / client name
+    //   - documento: string (required, 0..40) - CNPJ/CPF
+    //   - contato: string (required, 0..150) - Primary contact
+    //   - email: string (required, 0..150, empty or valid email) - Contact email
+    //   - telefone: string (required, 0..50) - Phone
+    //   - cidadeUf: string (required, 0..120) - City/State
+    //   - segmento: string (required, enum) - Market segment
+    //   - observacoes: string (required, 0..3000) - Notes
+    //   - dataCadastro: string (optional, 1..40, immutable once set)
+    //
+    // Collection: qualidade_inspecoes
+    // Document ID: Auto-generated
+    // Fields:
+    //   - codigoInspecao: string (required, 1..60) - Inspection code
+    //   - tipo: string (required, enum) - Inspection type
+    //   - codigoOP: string (required, 0..60) - Linked OP code
+    //   - cliente: string (required, 0..200) - Client name
+    //   - modelo: string (required, 0..200) - Model name
+    //   - loteReferencia: string (required, 0..80) - Lot reference
+    //   - inspetor: string (required, 0..150) - Inspector name
+    //   - dataInspecao: string (required, 1..40, immutable) - Inspection date
+    //   - resultado: string (required, enum) - Result status
+    //   - observacoes: string (required, 0..3000) - Notes
+    //   - checklist: list<map> (required, 0..100) - { item, status }
+    //
+    // Collection: qualidade_rncs
+    // Document ID: Auto-generated
+    // Fields:
+    //   - codigoRNC: string (required, 1..60) - NCR code
+    //   - titulo: string (required, 1..300) - NCR title
+    //   - origem: string (required, enum) - Origin category
+    //   - severidade: string (required, enum) - Crítica | Maior | Menor
+    //   - codigoOP: string (required, 0..60) - Linked OP code
+    //   - loteAfetado: string (required, 0..80) - Affected lot
+    //   - descricao: string (required, 0..5000) - Description
+    //   - causaRaiz: string (required, 0..3000) - Root cause
+    //   - acaoContencao: string (required, 0..3000) - Containment action
+    //   - acaoCorretiva: string (required, 0..3000) - Corrective action (CAPA)
+    //   - responsavel: string (required, 0..150) - Owner
+    //   - prazo: string (required, 0..40) - Due date
+    //   - status: string (required, enum) - Workflow status
+    //   - dataAbertura: string (required, 1..40, immutable) - Opening date
+    //
+    // Collection: qualidade_documentos
+    // Document ID: Auto-generated
+    // Fields:
+    //   - codigo: string (required, 1..60) - Document code
+    //   - titulo: string (required, 1..300) - Document title
+    //   - categoria: string (required, enum) - SGQ category
+    //   - revisao: string (required, 1..30) - Revision label
+    //   - normaReferencia: string (required, 0..200) - Standard reference
+    //   - responsavel: string (required, 0..150) - Responsible person
+    //   - aprovador: string (required, 0..150) - Approver
+    //   - dataEmissao: string (required, 1..40) - Issue date (updates on rev bump)
+    //   - dataValidade: string (required, 0..40) - Expiration date
+    //   - status: string (required, enum) - Lifecycle status
+    //   - opVinculada: string (required, 0..60) - Linked OP code
+    //   - loteVinculado: string (required, 0..80) - Linked lot
+    //   - resumoEscopo: string (required, 0..1000) - Scope summary
+    //   - conteudoDocumento: string (required, 0..50000) - Document body text
+    //
+    // Collection: usuarios
+    // Document ID: Auto-generated (matched by email; future migration to UID-keyed)
+    // Fields:
+    //   - nome: string (required, 1..150) - Full name
+    //   - email: string (required, 5..150, valid email, immutable) - Corporate email
+    //   - funcao: string (required, 1..100) - ERP role label
+    //   - isMaster: bool (required, immutable) - Master admin flag
+    //   - primeiroAcesso: bool (required) - Forces first-login password reset
+    //   - senhaTemporaria: string | null (optional, 1..128) - Temp password (cleared on reset)
+    //   - permissoes: map<string, 'none'|'read'|'full'> (required) - Module permission matrix
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Common Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Master Admin authority derived strictly from trusted Auth token (custom claim
+    // or bootstrap admin email) — NEVER from client-supplied document fields.
+    function isMasterAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.get('admin', false) == true ||
+        ('email' in request.auth.token &&
+         request.auth.token.email is string &&
+         request.auth.token.email.lower() == 'grupodallax@gmail.com')
+      );
+    }
+
+    // Exact match for query-compatible self-document read checks
+    function isSelfUserDoc(docData) {
+      return isAuthenticated() &&
+             'email' in request.auth.token &&
+             request.auth.token.email is string &&
+             docData.email == request.auth.token.email;
+    }
+
+    // Case-insensitive match for single-document self-update checks
+    function isSelfUserDocCaseInsensitive(docData) {
+      return isAuthenticated() &&
+             'email' in request.auth.token &&
+             request.auth.token.email is string &&
+             'email' in docData &&
+             docData.email is string &&
+             docData.email.lower() == request.auth.token.email.lower();
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNullableBoundedString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalBoundedString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+             (data[field] is string &&
+              data[field].size() >= minLen &&
+              data[field].size() <= maxLen);
+    }
+
+    function isBoundedNumber(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() >= 5 &&
+             email.size() <= 150 &&
+             email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidOptionalEmailValue(val) {
+      return val is string && (val == '' || isValidEmail(val));
+    }
+
+    // ===============================================================
+    // Domain Validators (Invoked on BOTH create and update)
+    // ===============================================================
+
+    // --- 1. itens_estoque ---
+    function isValidLote(lote) {
+      return lote is map &&
+             lote.keys().hasOnly(['numLote', 'qtd', 'dataEntrada', 'fornecedor']) &&
+             lote.keys().hasAll(['numLote', 'qtd', 'dataEntrada', 'fornecedor']) &&
+             isBoundedString(lote.numLote, 1, 80) &&
+             isBoundedNumber(lote.qtd, 0, 100000000) &&
+             isBoundedString(lote.dataEntrada, 0, 40) &&
+             isBoundedString(lote.fornecedor, 0, 150);
+    }
+
+    function isValidItemEstoque(data) {
+      let allowed = [
+        'codigo', 'nome', 'categoria', 'unidade',
+        'quantidadeTotal', 'estoqueMinimo', 'estoqueMaximo',
+        'localizacao', 'lotes'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+             hasRequiredFields(allowed) &&
+             isBoundedString(data.codigo, 1, 60) &&
+             isBoundedString(data.nome, 1, 200) &&
+             data.categoria in [
+               'Tecidos & Envelopes',
+               'Cabos & Cargas',
+               'Queimadores & Válvulas',
+               'Cestos & Estruturas'
+             ] &&
+             data.unidade in ['Metros', 'Unidades', 'Kits', 'Kg'] &&
+             isBoundedNumber(data.quantidadeTotal, 0, 100000000) &&
+             isBoundedNumber(data.estoqueMinimo, 0, 100000000) &&
+             isBoundedNumber(data.estoqueMaximo, 0, 100000000) &&
+             isBoundedString(data.localizacao, 0, 150) &&
+             data.lotes is list &&
+             data.lotes.size() <= 500 &&
+             (data.lotes.size() == 0 ||
+              (isValidLote(data.lotes[0]) &&
+               isValidLote(data.lotes[data.lotes.size() - 1])));
+    }
+
+    // --- 2. bom_estruturas ---
+    function isValidBomConsumivel(c) {
+      return c is map &&
+             c.keys().hasOnly(['codigo', 'nome', 'qtdNecessaria', 'unidade']) &&
+             c.keys().hasAll(['codigo', 'nome', 'qtdNecessaria', 'unidade']) &&
+             isBoundedString(c.codigo, 0, 60) &&
+             isBoundedString(c.nome, 1, 200) &&
+             c.qtdNecessaria is number &&
+             c.qtdNecessaria > 0 &&
+             c.qtdNecessaria <= 100000000 &&
+             isBoundedString(c.unidade, 1, 40);
+    }
+
+    function isValidBomEtapa(etapa) {
+      return etapa is map &&
+             etapa.keys().hasOnly(['nomeEtapa', 'consumiveis']) &&
+             etapa.keys().hasAll(['nomeEtapa', 'consumiveis']) &&
+             isBoundedString(etapa.nomeEtapa, 1, 150) &&
+             etapa.consumiveis is list &&
+             etapa.consumiveis.size() <= 100 &&
+             (etapa.consumiveis.size() == 0 ||
+              (isValidBomConsumivel(etapa.consumiveis[0]) &&
+               isValidBomConsumivel(etapa.consumiveis[etapa.consumiveis.size() - 1])));
+    }
+
+    function isValidBomEstrutura(data) {
+      let allowed = ['nomeModelo', 'categoria', 'etapas'];
+      return hasOnlyAllowedFields(allowed) &&
+             hasRequiredFields(allowed) &&
+             isBoundedString(data.nomeModelo, 1, 200) &&
+             data.categoria in [
+               'Balões Esportivos',
+               'Balões Publicitários',
+               'Special Shapes'
+             ] &&
+             data.etapas is list &&
+             data.etapas.size() >= 1 &&
+             data.etapas.size() <= 50 &&
+             isValidBomEtapa(data.etapas[0]) &&
+             isValidBomEtapa(data.etapas[data.etapas.size() - 1]);
+    }
+
+    // --- 3. ordens_producao ---
+    function isValidInsumoConsumido(ins) {
+      return ins is map &&
+             ins.keys().hasOnly(['itemCodigo', 'nome', 'numLote', 'qtdConsumida', 'unidade']) &&
+             ins.keys().hasAll(['itemCodigo', 'nome', 'numLote', 'qtdConsumida', 'unidade']) &&
+             isBoundedString(ins.itemCodigo, 1, 60) &&
+             isBoundedString(ins.nome, 1, 200) &&
+             isBoundedString(ins.numLote, 1, 80) &&
+             ins.qtdConsumida is number &&
+             ins.qtdConsumida > 0 &&
+             ins.qtdConsumida <= 100000000 &&
+             isBoundedString(ins.unidade, 1, 40);
+    }
+
+    function isValidHistoricoEtapa(etapa) {
+      return etapa is map &&
+             etapa.keys().hasOnly([
+               'nomeEtapa', 'status', 'responsavel',
+               'dataInicio', 'dataFim', 'insumosConsumidos'
+             ]) &&
+             etapa.keys().hasAll([
+               'nomeEtapa', 'status', 'responsavel',
+               'dataInicio', 'dataFim', 'insumosConsumidos'
+             ]) &&
+             isBoundedString(etapa.nomeEtapa, 1, 150) &&
+             etapa.status in ['Pendente', 'Em Andamento', 'Concluído'] &&
+             isBoundedString(etapa.responsavel, 1, 150) &&
+             isBoundedString(etapa.dataInicio, 0, 40) &&
+             isBoundedString(etapa.dataFim, 0, 40) &&
+             etapa.insumosConsumidos is list &&
+             etapa.insumosConsumidos.size() <= 100 &&
+             (etapa.insumosConsumidos.size() == 0 ||
+              isValidInsumoConsumido(etapa.insumosConsumidos[etapa.insumosConsumidos.size() - 1]));
+    }
+
+    function isValidOrdemProducao(data) {
+      let required = [
+        'codigoOP', 'cliente', 'modelo', 'quantidade', 'prioridade',
+        'dataEmissao', 'previsaoEntrega', 'statusGeral', 'etapaAtual',
+        'progressoPct', 'historicoEtapas'
+      ];
+      let allowed = [
+        'codigoOP', 'propostaOrigem', 'cliente', 'modelo', 'bomModeloId',
+        'quantidade', 'prioridade', 'dataEmissao', 'previsaoEntrega',
+        'statusGeral', 'etapaAtual', 'progressoPct', 'historicoEtapas'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+             hasRequiredFields(required) &&
+             isBoundedString(data.codigoOP, 1, 60) &&
+             isNullableBoundedString(data, 'propostaOrigem', 80) &&
+             isBoundedString(data.cliente, 1, 200) &&
+             isBoundedString(data.modelo, 1, 200) &&
+             isNullableBoundedString(data, 'bomModeloId', 100) &&
+             isBoundedNumber(data.quantidade, 1, 10000) &&
+             data.prioridade in ['Normal', 'Alta', 'Urgente'] &&
+             isBoundedString(data.dataEmissao, 1, 40) &&
+             isBoundedString(data.previsaoEntrega, 1, 40) &&
+             data.statusGeral in ['Programado', 'Em Produção', 'Concluído'] &&
+             isBoundedString(data.etapaAtual, 1, 150) &&
+             isBoundedNumber(data.progressoPct, 0, 100) &&
+             data.historicoEtapas is list &&
+             data.historicoEtapas.size() <= 50 &&
+             (data.historicoEtapas.size() == 0 ||
+              (isValidHistoricoEtapa(data.historicoEtapas[0]) &&
+               isValidHistoricoEtapa(data.historicoEtapas[data.historicoEtapas.size() - 1])));
+    }
+
+    function isValidOpStatusTransition(prevStatus, nextStatus) {
+      return prevStatus == nextStatus ||
+             (prevStatus == 'Programado' && nextStatus in ['Em Produção', 'Concluído']) ||
+             (prevStatus == 'Em Produção' && nextStatus == 'Concluído');
+    }
+
+    // --- 4. propostas_comerciais ---
+    function isValidPropostaComercial(data) {
+      let required = [
+        'numeroProposta', 'cliente', 'contato', 'email', 'telefone',
+        'vendedor', 'modeloBOM', 'quantidade', 'valorUnitario', 'desconto',
+        'valorTotal', 'condicaoPagamento', 'prazoEntregaDias', 'validadeDias',
+        'dataEmissao', 'status', 'observacoes'
+      ];
+      let allowed = [
+        'numeroProposta', 'clienteId', 'cliente', 'contato', 'email', 'telefone',
+        'vendedor', 'modeloBOM', 'quantidade', 'valorUnitario', 'desconto',
+        'valorTotal', 'condicaoPagamento', 'prazoEntregaDias', 'validadeDias',
+        'dataEmissao', 'status', 'observacoes', 'codigoOPGerada'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+             hasRequiredFields(required) &&
+             isBoundedString(data.numeroProposta, 1, 60) &&
+             isNullableBoundedString(data, 'clienteId', 100) &&
+             isBoundedString(data.cliente, 1, 200) &&
+             isBoundedString(data.contato, 0, 150) &&
+             isValidOptionalEmailValue(data.email) &&
+             isBoundedString(data.telefone, 0, 50) &&
+             isBoundedString(data.vendedor, 1, 150) &&
+             isBoundedString(data.modeloBOM, 1, 200) &&
+             isBoundedNumber(data.quantidade, 1, 10000) &&
+             isBoundedNumber(data.valorUnitario, 0, 1000000000) &&
+             isBoundedNumber(data.desconto, 0, 1000000000) &&
+             isBoundedNumber(data.valorTotal, 0, 1000000000) &&
+             isBoundedString(data.condicaoPagamento, 0, 400) &&
+             isBoundedNumber(data.prazoEntregaDias, 1, 3650) &&
+             isBoundedNumber(data.validadeDias, 1, 3650) &&
+             isBoundedString(data.dataEmissao, 1, 40) &&
+             data.status in [
+               'Rascunho', 'Enviada', 'Em Negociação', 'Aprovada', 'Rejeitada'
+             ] &&
+             isBoundedString(data.observacoes, 0, 3000) &&
+             isOptionalBoundedString(data, 'codigoOPGerada', 1, 60);
+    }
+
+    // --- 5. clientes_comerciais ---
+    function isValidClienteComercial(data) {
+      let required = [
+        'razaoSocial', 'documento', 'contato', 'email',
+        'telefone', 'cidadeUf', 'segmento', 'observacoes'
+      ];
+      let allowed = [
+        'razaoSocial', 'documento', 'contato', 'email',
+        'telefone', 'cidadeUf', 'segmento', 'observacoes', 'dataCadastro'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+             hasRequiredFields(required) &&
+             isBoundedString(data.razaoSocial, 1, 200) &&
+             isBoundedString(data.documento, 0, 40) &&
+             isBoundedString(data.contato, 0, 150) &&
+             isValidOptionalEmailValue(data.email) &&
+             isBoundedString(data.telefone, 0, 50) &&
+             isBoundedString(data.cidadeUf, 0, 120) &&
+             data.segmento in [
+               'Turismo & Voos Panorâmicos',
+               'Aeroclube / Escola',
+               'Publicidade & Eventos',
+               'Piloto Particular',
+               'Corporativo / Frota'
+             ] &&
+             isBoundedString(data.observacoes, 0, 3000) &&
+             isOptionalBoundedString(data, 'dataCadastro', 1, 40);
+    }
+
+    // --- 6. qualidade_inspecoes ---
+    function isValidChecklistItem(item) {
+      return item is map &&
+             item.keys().hasOnly(['item', 'status']) &&
+             item.keys().hasAll(['item', 'status']) &&
+             isBoundedString(item.item, 0, 300) &&
+             item.status in ['Pendente', 'Conforme', 'Não Conforme'];
+    }
+
+    function isValidInspecaoQualidade(data) {
+      let allowed = [
+        'codigoInspecao', 'tipo', 'codigoOP', 'cliente', 'modelo',
+        'loteReferencia', 'inspetor', 'dataInspecao', 'resultado',
+        'observacoes', 'checklist'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+             hasRequiredFields(allowed) &&
+             isBoundedString(data.codigoInspecao, 1, 60) &&
+             data.tipo in [
+               'Inspeção de Recebimento de Matéria-Prima',
+               'Inspeção de Processo (Corte & Costura)',
+               'Teste de Queimador & Válvulas',
+               'Teste de Inflação & Liberação Final ANAC'
+             ] &&
+             isBoundedString(data.codigoOP, 0, 60) &&
+             isBoundedString(data.cliente, 0, 200) &&
+             isBoundedString(data.modelo, 0, 200) &&
+             isBoundedString(data.loteReferencia, 0, 80) &&
+             isBoundedString(data.inspetor, 0, 150) &&
+             isBoundedString(data.dataInspecao, 1, 40) &&
+             data.resultado in [
+               'Em Inspeção', 'Aprovado', 'Aprovado com Ressalva', 'Reprovado'
+             ] &&
+             isBoundedString(data.observacoes, 0, 3000) &&
+             data.checklist is list &&
+             data.checklist.size() <= 100 &&
+             (data.checklist.size() == 0 ||
+              (isValidChecklistItem(data.checklist[0]) &&
+               isValidChecklistItem(data.checklist[data.checklist.size() - 1])));
+    }
+
+    // --- 7. qualidade_rncs ---
+    function isValidRncQualidade(data) {
+      let allowed = [
+        'codigoRNC', 'titulo', 'origem', 'severidade', 'codigoOP',
+        'loteAfetado', 'descricao', 'causaRaiz', 'acaoContencao',
+        'acaoCorretiva', 'responsavel', 'prazo', 'status', 'dataAbertura'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+             hasRequiredFields(allowed) &&
+             isBoundedString(data.codigoRNC, 1, 60) &&
+             isBoundedString(data.titulo, 1, 300) &&
+             data.origem in [
+               'Produção / Chão de Fábrica',
+               'Recebimento de Lote / Fornecedor',
+               'Inspeção Final ANAC',
+               'Auditoria Interna SGQ',
+               'Reclamação / Pós-Venda Cliente'
+             ] &&
+             data.severidade in ['Crítica', 'Maior', 'Menor'] &&
+             isBoundedString(data.codigoOP, 0, 60) &&
+             isBoundedString(data.loteAfetado, 0, 80) &&
+             isBoundedString(data.descricao, 0, 5000) &&
+             isBoundedString(data.causaRaiz, 0, 3000) &&
+             isBoundedString(data.acaoContencao, 0, 3000) &&
+             isBoundedString(data.acaoCorretiva, 0, 3000) &&
+             isBoundedString(data.responsavel, 0, 150) &&
+             isBoundedString(data.prazo, 0, 40) &&
+             data.status in [
+               'Aberta', 'Em Análise', 'Plano de Ação',
+               'Verificação de Eficácia', 'Encerrada'
+             ] &&
+             isBoundedString(data.dataAbertura, 1, 40);
+    }
+
+    // --- 8. qualidade_documentos ---
+    function isValidDocumentoSgq(data) {
+      let allowed = [
+        'codigo', 'titulo', 'categoria', 'revisao', 'normaReferencia',
+        'responsavel', 'aprovador', 'dataEmissao', 'dataValidade',
+        'status', 'opVinculada', 'loteVinculado', 'resumoEscopo',
+        'conteudoDocumento'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+             hasRequiredFields(allowed) &&
+             isBoundedString(data.codigo, 1, 60) &&
+             isBoundedString(data.titulo, 1, 300) &&
+             data.categoria in [
+               'Manual da Qualidade (MQ)',
+               'Procedimento Operacional (POP)',
+               'Instrução de Trabalho (IT)',
+               'Certificação ANAC / RBAC',
+               'Laudo / Certificado de Lote',
+               'Registro / Formulário (FOR)'
+             ] &&
+             isBoundedString(data.revisao, 1, 30) &&
+             isBoundedString(data.normaReferencia, 0, 200) &&
+             isBoundedString(data.responsavel, 0, 150) &&
+             isBoundedString(data.aprovador, 0, 150) &&
+             isBoundedString(data.dataEmissao, 1, 40) &&
+             isBoundedString(data.dataValidade, 0, 40) &&
+             data.status in [
+               'Vigente', 'Em Revisão', 'Aguardando Aprovação', 'Obsoleto'
+             ] &&
+             isBoundedString(data.opVinculada, 0, 60) &&
+             isBoundedString(data.loteVinculado, 0, 80) &&
+             isBoundedString(data.resumoEscopo, 0, 1000) &&
+             isBoundedString(data.conteudoDocumento, 0, 50000);
+    }
+
+    // --- 9. usuarios ---
+    function isValidPermLevel(perms, key) {
+      return !(key in perms) || perms[key] in ['none', 'read', 'full'];
+    }
+
+    function isValidPermissoes(perms) {
+      let allowedPerms = [
+        'dash_geral', 'dash_relatorios',
+        'vendas_propostas', 'vendas_clientes',
+        'prog_fila', 'prog_acompanhamento',
+        'apt_inicio', 'apt_consumo',
+        'est_itens', 'est_lotes',
+        'bom_modelos', 'bom_simulacao',
+        'qual_inspecoes', 'qual_rnc', 'qual_docs'
+      ];
+      return perms is map &&
+             perms.keys().hasOnly(allowedPerms) &&
+             isValidPermLevel(perms, 'dash_geral') &&
+             isValidPermLevel(perms, 'dash_relatorios') &&
+             isValidPermLevel(perms, 'vendas_propostas') &&
+             isValidPermLevel(perms, 'vendas_clientes') &&
+             isValidPermLevel(perms, 'prog_fila') &&
+             isValidPermLevel(perms, 'prog_acompanhamento') &&
+             isValidPermLevel(perms, 'apt_inicio') &&
+             isValidPermLevel(perms, 'apt_consumo') &&
+             isValidPermLevel(perms, 'est_itens') &&
+             isValidPermLevel(perms, 'est_lotes') &&
+             isValidPermLevel(perms, 'bom_modelos') &&
+             isValidPermLevel(perms, 'bom_simulacao') &&
+             isValidPermLevel(perms, 'qual_inspecoes') &&
+             isValidPermLevel(perms, 'qual_rnc') &&
+             isValidPermLevel(perms, 'qual_docs');
+    }
+
+    function isValidUsuario(data) {
+      let required = [
+        'nome', 'email', 'funcao', 'isMaster', 'primeiroAcesso', 'permissoes'
+      ];
+      let allowed = [
+        'nome', 'email', 'funcao', 'isMaster', 'primeiroAcesso',
+        'senhaTemporaria', 'permissoes'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+             hasRequiredFields(required) &&
+             isBoundedString(data.nome, 1, 150) &&
+             isValidEmail(data.email) &&
+             isBoundedString(data.funcao, 1, 100) &&
+             data.isMaster is bool &&
+             data.primeiroAcesso is bool &&
+             isNullableBoundedString(data, 'senhaTemporaria', 128) &&
+             isValidPermissoes(data.permissoes);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Inventory Items & Lots
+    match /itens_estoque/{itemId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidItemEstoque(request.resource.data);
+      allow update: if isAuthenticated() &&
+                       isValidItemEstoque(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['codigo']) &&
+                       (isMasterAdmin() ||
+                        request.resource.data.diff(resource.data).affectedKeys()
+                          .hasOnly(['quantidadeTotal', 'lotes']));
+      allow delete: if false;
+    }
+
+    // 2. Engineering BOM Structures
+    match /bom_estruturas/{bomId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidBomEstrutura(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // 3. Production Orders (OP / PCP & Shop Floor)
+    match /ordens_producao/{opId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidOrdemProducao(request.resource.data);
+      allow update: if isAuthenticated() &&
+                       isValidOrdemProducao(request.resource.data) &&
+                       areImmutableFieldsUnchanged([
+                         'codigoOP', 'cliente', 'modelo', 'quantidade',
+                         'dataEmissao', 'propostaOrigem', 'bomModeloId'
+                       ]) &&
+                       request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['historicoEtapas', 'etapaAtual', 'statusGeral', 'progressoPct']) &&
+                       isValidOpStatusTransition(resource.data.statusGeral, request.resource.data.statusGeral);
+      allow delete: if false;
+    }
+
+    // 4. Commercial Proposals
+    match /propostas_comerciais/{propostaId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidPropostaComercial(request.resource.data);
+      allow update: if isAuthenticated() &&
+                       isValidPropostaComercial(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['dataEmissao']);
+      allow delete: if isAuthenticated();
+    }
+
+    // 5. Commercial Clients
+    match /clientes_comerciais/{clienteId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidClienteComercial(request.resource.data);
+      allow update: if isAuthenticated() &&
+                       isValidClienteComercial(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['dataCadastro']);
+      allow delete: if isAuthenticated();
+    }
+
+    // 6. Quality Inspections & ANAC Release Checklists
+    match /qualidade_inspecoes/{inspecaoId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidInspecaoQualidade(request.resource.data);
+      allow update: if isAuthenticated() &&
+                       isValidInspecaoQualidade(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['dataInspecao']);
+      allow delete: if isAuthenticated();
+    }
+
+    // 7. Quality Non-Conformity Reports (RNC / CAPA)
+    match /qualidade_rncs/{rncId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidRncQualidade(request.resource.data);
+      allow update: if isAuthenticated() &&
+                       isValidRncQualidade(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['dataAbertura']);
+      allow delete: if isAuthenticated();
+    }
+
+    // 8. Controlled SGQ Documents (GED)
+    match /qualidade_documentos/{docId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidDocumentoSgq(request.resource.data);
+      allow update: if isAuthenticated() && isValidDocumentoSgq(request.resource.data);
+      allow delete: if isAuthenticated();
+    }
+
+    // 9. ERP Users & Cascade Permission Matrix
+    // - Read: Master Admin can list/read all users; non-master users can only read
+    //   their own document (prevents leaking other users' emails and temp passwords).
+    // - Create: Master Admin only; `isMaster: true` is restricted to the bootstrap admin email.
+    // - Update: Master Admin can manage user permissions (keeping email/isMaster immutable);
+    //   a non-master user can ONLY clear their own first-login flag and temp password.
+    // - Delete: Denied.
+    match /usuarios/{userDocId} {
+      allow read: if isMasterAdmin() || isSelfUserDoc(resource.data);
+
+      allow create: if isMasterAdmin() &&
+                       isValidUsuario(request.resource.data) &&
+                       (request.resource.data.isMaster == false ||
+                        request.resource.data.email.lower() == 'grupodallax@gmail.com');
+
+      allow update: if isValidUsuario(request.resource.data) && (
+        (isMasterAdmin() && areImmutableFieldsUnchanged(['email', 'isMaster'])) ||
+        (isSelfUserDocCaseInsensitive(resource.data) &&
+         resource.data.primeiroAcesso == true &&
+         request.resource.data.primeiroAcesso == false &&
+         request.resource.data.senhaTemporaria == null &&
+         request.resource.data.diff(resource.data).affectedKeys()
+           .hasOnly(['primeiroAcesso', 'senhaTemporaria']))
+      );
+
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // Default Deny Everything Else
+    // ===============================================================
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if false;
     }
   }
 }

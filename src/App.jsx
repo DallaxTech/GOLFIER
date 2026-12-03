@@ -64,11 +64,16 @@ import {
   onSnapshot, 
   addDoc, 
   updateDoc, 
+  deleteDoc,
   setDoc,
   arrayUnion,
   query,
-  orderBy
+  orderBy,
+  where
 } from 'firebase/firestore';
+import ComercialScreen from './components/ComercialScreen';
+import QualidadeScreen from './components/QualidadeScreen';
+import logoGolfier from './assets/logo_original_transparent.png';
 import './index.css';
 
 // Initial Mock Data if Firestore is empty
@@ -301,6 +306,7 @@ const INITIAL_PROPOSTAS = [
     contato: 'Capitão Eduardo Ramos',
     email: 'eduardo@skyadventures.com.br',
     telefone: '(11) 98765-4321',
+    vendedor: 'Equipe Comercial Golfier',
     modeloBOM: 'Balão N-105 Esportivo High Performance (3.000m³)',
     quantidade: 1,
     valorUnitario: 145000.00,
@@ -310,7 +316,7 @@ const INITIAL_PROPOSTAS = [
     prazoEntregaDias: 30,
     validadeDias: 15,
     dataEmissao: '02/10/2026',
-    status: 'Enviada',
+    status: 'Em Negociação',
     observacoes: 'Incluso logotipo personalizado impresso por sublimação aeronáutica em 2 gomos opostos do envelope.'
   },
   {
@@ -319,6 +325,7 @@ const INITIAL_PROPOSTAS = [
     contato: 'Marcos Vinicius',
     email: 'comercial@aeroclubeboituva.com.br',
     telefone: '(15) 99123-8899',
+    vendedor: 'Equipe Comercial Golfier',
     modeloBOM: 'Balão N-90 Ripstop Standard (2.500m³)',
     quantidade: 2,
     valorUnitario: 115000.00,
@@ -330,6 +337,213 @@ const INITIAL_PROPOSTAS = [
     dataEmissao: '01/10/2026',
     status: 'Aprovada',
     observacoes: 'Acompanha 2 cestos reforçados para 4 passageiros e queimador inox de alta performance.'
+  },
+  {
+    numeroProposta: 'PROP-2026-090',
+    cliente: 'Balonismo Brasil VIP',
+    contato: 'Fernanda Albuquerque',
+    email: 'fernanda@balonismobrasilvip.com.br',
+    telefone: '(19) 99812-4410',
+    vendedor: 'Equipe Comercial Golfier',
+    modeloBOM: 'Balão N-105 Esportivo High Performance (3.000m³)',
+    quantidade: 1,
+    valorUnitario: 148000.00,
+    desconto: 3000.00,
+    valorTotal: 145000.00,
+    condicaoPagamento: '50% Entrada + 50% na Entrega com Vistoria ANAC',
+    prazoEntregaDias: 35,
+    validadeDias: 15,
+    dataEmissao: '02/10/2026',
+    status: 'Enviada',
+    observacoes: 'Paleta de cores personalizada azul royal, dourado e branco.'
+  }
+];
+
+const INITIAL_CLIENTES = [
+  {
+    razaoSocial: 'Sky Adventures & Turismo de Aventura LTDA',
+    documento: '28.451.902/0001-34',
+    contato: 'Capitão Eduardo Ramos',
+    email: 'eduardo@skyadventures.com.br',
+    telefone: '(11) 98765-4321',
+    cidadeUf: 'Boituva - SP',
+    segmento: 'Turismo & Voos Panorâmicos',
+    observacoes: 'Operadora de voos turísticos em expansão de frota para temporada 2026/2027.'
+  },
+  {
+    razaoSocial: 'Aeroclube de Boituva',
+    documento: '45.112.334/0001-10',
+    contato: 'Marcos Vinicius',
+    email: 'comercial@aeroclubeboituva.com.br',
+    telefone: '(15) 99123-8899',
+    cidadeUf: 'Boituva - SP',
+    segmento: 'Aeroclube / Escola',
+    observacoes: 'Cliente recorrente com foco em balões escola e certificação ANAC.'
+  },
+  {
+    razaoSocial: 'Balonismo Brasil VIP',
+    documento: '33.890.120/0001-77',
+    contato: 'Fernanda Albuquerque',
+    email: 'fernanda@balonismobrasilvip.com.br',
+    telefone: '(19) 99812-4410',
+    cidadeUf: 'Campinas - SP',
+    segmento: 'Turismo & Voos Panorâmicos',
+    observacoes: 'Demanda recorrente por envelopes personalizados e cestos de alta capacidade.'
+  },
+  {
+    razaoSocial: 'Aeroclube São Paulo',
+    documento: '61.209.445/0001-55',
+    contato: 'Cmte. Henrique Duarte',
+    email: 'operacoes@aeroclubesp.org.br',
+    telefone: '(11) 97410-2200',
+    cidadeUf: 'São Paulo - SP',
+    segmento: 'Aeroclube / Escola',
+    observacoes: 'Parceiro institucional com pedidos anuais de manutenção e novos envelopes.'
+  }
+];
+
+const INITIAL_INSPECOES = [
+  {
+    codigoInspecao: 'INSP-2026-041',
+    tipo: 'Inspeção de Processo (Corte & Costura)',
+    codigoOP: 'OP-2026-002',
+    cliente: 'Balonismo Brasil VIP',
+    modelo: 'Balão N-105 Esportivo High Performance (3.000m³)',
+    loteReferencia: 'LT-2026-N90',
+    inspetor: 'Eng. Juliana Ferreira (CQ ANAC)',
+    dataInspecao: '01/10/2026',
+    resultado: 'Aprovado',
+    observacoes: 'Costura dupla francesa e alinhamento dos 24 gomos dentro da tolerância RBAC 31.',
+    checklist: [
+      { item: 'Gabarito de corte dos gomos conferido (tolerância ±2mm)', status: 'Conforme' },
+      { item: 'Costura dupla francesa com tensão de linha calibrada', status: 'Conforme' },
+      { item: 'Costura da boca em Nomex anti-chama sem falhas ou desfiamentos', status: 'Conforme' },
+      { item: 'Fixação das fitas verticais de carga e cabos Kevlar verificada', status: 'Conforme' }
+    ]
+  },
+  {
+    codigoInspecao: 'INSP-2026-042',
+    tipo: 'Inspeção de Recebimento de Matéria-Prima',
+    codigoOP: 'OP-2026-001',
+    cliente: 'Aeroclube São Paulo',
+    modelo: 'Balão N-90 Ripstop Standard (2.500m³)',
+    loteReferencia: 'LT-NOM-88',
+    inspetor: 'Eng. Juliana Ferreira (CQ ANAC)',
+    dataInspecao: '02/10/2026',
+    resultado: 'Em Inspeção',
+    observacoes: 'Aguardando confirmação do ensaio de resistência à chama da amostra do rolo #3.',
+    checklist: [
+      { item: 'Certificado de qualidade do fornecedor anexado ao lote', status: 'Conforme' },
+      { item: 'Teste de porosidade / permeabilidade do tecido dentro da tolerância', status: 'Conforme' },
+      { item: 'Integridade visual, gramatura e cor conforme especificação BOM', status: 'Pendente' },
+      { item: 'Identificação e rastreabilidade do número de lote validadas', status: 'Conforme' }
+    ]
+  }
+];
+
+const INITIAL_RNCS = [
+  {
+    codigoRNC: 'RNC-2026-014',
+    titulo: 'Desvio de tonalidade e gramatura em borda do lote de Nomex anti-chama',
+    origem: 'Recebimento de Lote / Fornecedor',
+    severidade: 'Maior',
+    codigoOP: 'OP-2026-001',
+    loteAfetado: 'LT-NOM-88',
+    descricao: 'Durante conferência de recebimento foi identificada variação de espessura de 6% nos primeiros 15 metros do rolo.',
+    causaRaiz: 'Ajuste de calandragem no fornecedor sem bloqueio de extremidade de rolo na expedição.',
+    acaoContencao: 'Segregados 20 metros iniciais em área de quarentena CQ; restante do lote liberado após ensaio.',
+    acaoCorretiva: 'Emitir notificação técnica ao fornecedor Dupont Protective e exigir laudo por extremidade de rolo.',
+    responsavel: 'Eng. Juliana Ferreira',
+    prazo: '2026-10-12',
+    status: 'Plano de Ação',
+    dataAbertura: '01/10/2026'
+  },
+  {
+    codigoRNC: 'RNC-2026-013',
+    titulo: 'Calibração de torquímetro da bancada de montagem de queimadores vencendo em 5 dias',
+    origem: 'Auditoria Interna SGQ',
+    severidade: 'Menor',
+    codigoOP: '',
+    loteAfetado: '',
+    descricao: 'Auditoria interna ISO 9001 apontou certificado RBC do torquímetro TQ-02 próximo do vencimento.',
+    causaRaiz: 'Alerta de calibração estava apenas em planilha local e não integrado ao ERP.',
+    acaoContencao: 'Equipamento substituído pelo torquímetro reserva TQ-03 calibrado.',
+    acaoCorretiva: 'Enviar TQ-02 para laboratório RBC e registrar controle no calendário SGQ.',
+    responsavel: 'Roberto Lima',
+    prazo: '2026-10-05',
+    status: 'Encerrada',
+    dataAbertura: '26/09/2026'
+  }
+];
+
+const INITIAL_DOCUMENTOS_SGQ = [
+  {
+    codigo: 'MQ-SGQ-001',
+    titulo: 'Manual do Sistema de Gestão da Qualidade Aeronáutica',
+    categoria: 'Manual da Qualidade (MQ)',
+    revisao: 'Rev. 04',
+    normaReferencia: 'ISO 9001:2015 • RBAC 21 / RBAC 31',
+    responsavel: 'Eng. Juliana Ferreira',
+    aprovador: 'Angelo Dallagnol (Diretor Técnico)',
+    dataEmissao: '15/01/2026',
+    dataValidade: '2027-01-15',
+    status: 'Vigente',
+    opVinculada: '',
+    loteVinculado: '',
+    resumoEscopo: 'Define política da qualidade, contexto da organização, mapeamento de processos e governança SGQ.',
+    conteudoDocumento:
+      '1. POLÍTICA DA QUALIDADE GOLFIER BALLOONS\nProjetar, fabricar e certificar balões de ar quente tripulados com excelência em segurança aeronáutica, rastreabilidade integral de matérias-primas e melhoria contínua do Sistema de Gestão da Qualidade.\n\n2. ESCOPO DO SGQ\nAbrange comercialização, engenharia BOM, suprimentos, corte e costura de envelopes, montagem de queimadores e cestos, testes de inflação e entrega certificada ANAC.\n\n3. CONTROLE DE REGISTROS\nTodos os lotes consumidos em Ordens de Produção e laudos de inspeção são mantidos em formato digital auditável por no mínimo 10 anos.'
+  },
+  {
+    codigo: 'POP-COR-004',
+    titulo: 'Procedimento Operacional de Corte e Costura Estrutural de Envelopes',
+    categoria: 'Procedimento Operacional (POP)',
+    revisao: 'Rev. 03',
+    normaReferencia: 'RBAC 31 • Especificação Nylon 40D',
+    responsavel: 'Maria Santos',
+    aprovador: 'Eng. Juliana Ferreira',
+    dataEmissao: '10/06/2026',
+    dataValidade: '2027-06-10',
+    status: 'Vigente',
+    opVinculada: '',
+    loteVinculado: '',
+    resumoEscopo: 'Padroniza gabaritos de corte, ponto de costura dupla francesa, reforço de boca em Nomex e fitas de carga.',
+    conteudoDocumento:
+      '1. CONDIÇÕES PRÉVIAS\nConfirmar aprovação do lote de Tecido Nylon Ripstop 40D e Tecido Nomex na inspeção de recebimento.\n\n2. EXECUÇÃO DO CORTE\nCortar gomos sobre mesa calibrada com tolerância máxima de ±2mm.\n\n3. COSTURA E INSPEÇÃO EM PROCESSO\nAplicar costura dupla francesa com linha de alta tenacidade protegida contra UV. Acionar CQ antes da montagem das fitas verticais de Kevlar.'
+  },
+  {
+    codigo: 'IT-QMD-012',
+    titulo: 'Instrução de Trabalho — Teste Hidrostático e de Chama de Queimadores Duplos',
+    categoria: 'Instrução de Trabalho (IT)',
+    revisao: 'Rev. 02',
+    normaReferencia: 'RBAC 31.47 • Segurança GLP',
+    responsavel: 'Roberto Lima',
+    aprovador: 'Eng. Juliana Ferreira',
+    dataEmissao: '20/08/2026',
+    dataValidade: '2027-08-20',
+    status: 'Em Revisão',
+    opVinculada: '',
+    loteVinculado: '',
+    resumoEscopo: 'Detalha ensaio de estanqueidade, pressão de trabalho das válvulas e estabilidade da chama piloto.',
+    conteudoDocumento:
+      '1. ENSAIO DE ESTANQUEIDADE\nPressurizar linha a 1,5x a pressão nominal de operação por 15 minutos sem queda de manômetro.\n\n2. TESTE DE ACIONAMENTO\nExecutar 20 ciclos completos de válvula principal e chama piloto registrando vazão e retorno imediato ao fechamento.'
+  },
+  {
+    codigo: 'CERT-ANAC-031',
+    titulo: 'Dossiê de Conformidade RBAC 31 — Série Balões N-90 e N-105',
+    categoria: 'Certificação ANAC / RBAC',
+    revisao: 'Rev. 05',
+    normaReferencia: 'ANAC RBAC 31 / RBAC 21',
+    responsavel: 'Eng. Juliana Ferreira',
+    aprovador: 'Angelo Dallagnol (Diretor Técnico)',
+    dataEmissao: '01/03/2026',
+    dataValidade: '2027-03-01',
+    status: 'Vigente',
+    opVinculada: 'OP-2026-002',
+    loteVinculado: 'LT-2026-N90',
+    resumoEscopo: 'Requisitos de aeronavegabilidade, memoriais de cálculo estrutural e checklists obrigatórios para liberação.',
+    conteudoDocumento:
+      '1. AERONAVEGABILIDADE\nEste dossiê consolida os critérios de conformidade exigidos pela ANAC para emissão do Certificado de Aeronavegabilidade Especial e liberação de entrega dos modelos N-90 e N-105.\n\n2. DOCUMENTOS OBRIGATÓRIOS NA ENTREGA\n- Laudo de Inspeção Final CQ assinado;\n- Mapa de rastreabilidade de lotes da OP;\n- Manual de Voo (AFM) e Caderneta de Manutenção.'
   }
 ];
 
@@ -348,13 +562,17 @@ function App() {
   const [resetError, setResetError] = useState('');
   const [resetSuccess, setResetSuccess] = useState('');
 
-  const [activeTab, setActiveTab] = useState('vendas'); // Default 'vendas', 'programacao' or 'apontamento'
+  const [activeTab, setActiveTab] = useState('comercial'); // Default 'comercial', 'dashboard', 'programacao', 'apontamento', 'estoque', 'bom', 'usuarios'
   
   // Real Firestore State
   const [itensEstoque, setItensEstoque] = useState([]);
   const [bomModelos, setBomModelos] = useState([]);
   const [ordensProducao, setOrdensProducao] = useState([]);
   const [propostasComerciais, setPropostasComerciais] = useState([]);
+  const [clientesComerciais, setClientesComerciais] = useState([]);
+  const [inspecoesQualidade, setInspecoesQualidade] = useState([]);
+  const [rncsQualidade, setRncsQualidade] = useState([]);
+  const [documentosQualidade, setDocumentosQualidade] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
   const [loadingData, setLoadingData] = useState(true);
 
@@ -367,30 +585,11 @@ function App() {
   const [modalEntradaLote, setModalEntradaLote] = useState(false);
   const [modalNovaBOM, setModalNovaBOM] = useState(false);
   const [modalNovaOP, setModalNovaOP] = useState(false);
-  const [modalNovaProposta, setModalNovaProposta] = useState(false);
-  const [propostaVisualizando, setPropostaVisualizando] = useState(null);
   const [modalApontarFabrica, setModalApontarFabrica] = useState(false);
   const [opApontando, setOpApontando] = useState(null);
   const [etapaIndexApontando, setEtapaIndexApontando] = useState(null);
   const [itemSelecionadoLote, setItemSelecionadoLote] = useState(null);
   const [savingItem, setSavingItem] = useState(false);
-
-  // State for Commercial Proposal Form
-  const [novaPropostaForm, setNovaPropostaForm] = useState({
-    numeroProposta: `PROP-2026-${String(Math.floor(Math.random() * 900) + 100)}`,
-    cliente: '',
-    contato: '',
-    email: '',
-    telefone: '',
-    modeloBOM: '',
-    quantidade: 1,
-    valorUnitario: 125000,
-    desconto: 0,
-    condicaoPagamento: '50% Entrada + 50% na Entrega com Vistoria ANAC',
-    prazoEntregaDias: 30,
-    validadeDias: 15,
-    observacoes: 'Proposta sujeita à aprovação cadastral e disponibilidade dos lotes de nylon resinado 40D.'
-  });
 
   // State for Apontamento de Fábrica Modal Form
   const [apontamentoForm, setApontamentoForm] = useState({
@@ -492,6 +691,15 @@ function App() {
         { id: 'bom_modelos', nome: '6.1 Lista de Materiais por Modelo (BOM)' },
         { id: 'bom_simulacao', nome: '6.2 Análise de Viabilidade de Estoque' }
       ]
+    },
+    {
+      id: 'qualidade',
+      nome: '7. Qualidade, SGQ & Documentações',
+      submodulos: [
+        { id: 'qual_inspecoes', nome: '7.1 Inspeções CQ & Liberação ANAC' },
+        { id: 'qual_rnc', nome: '7.2 Não Conformidades (RNC) & CAPA' },
+        { id: 'qual_docs', nome: '7.3 Documentações Controladas (GED / SGQ)' }
+      ]
     }
   ];
 
@@ -505,7 +713,7 @@ function App() {
   });
 
   const [usuarioSelecionadoId, setUsuarioSelecionadoId] = useState(null);
-  const [modulosAbertos, setModulosAbertos] = useState({ vendas: true, dashboard: true, programacao: true, apontamento: true, estoque: true, bom: true });
+  const [modulosAbertos, setModulosAbertos] = useState({ vendas: true, dashboard: true, programacao: true, apontamento: true, estoque: true, bom: true, qualidade: true });
 
   // 1. Auth Listener
   useEffect(() => {
@@ -595,9 +803,13 @@ function App() {
   // 5. Firestore Listener for Users (`usuarios`)
   useEffect(() => {
     if (!currentUser) return;
+    const isMasterEmail = currentUser.email?.toLowerCase() === 'grupodallax@gmail.com';
+    const usuariosRef = isMasterEmail
+      ? collection(db, 'usuarios')
+      : query(collection(db, 'usuarios'), where('email', '==', currentUser.email || ''));
 
-    const unsub = onSnapshot(collection(db, 'usuarios'), async (snapshot) => {
-      if (snapshot.empty) {
+    const unsub = onSnapshot(usuariosRef, async (snapshot) => {
+      if (snapshot.empty && isMasterEmail) {
         console.log('Seeding Master Admin User to Firestore...');
         const masterUser = {
           nome: 'Angelo Dallagnol', 
@@ -611,7 +823,8 @@ function App() {
             prog_fila: 'full', prog_acompanhamento: 'full',
             apt_inicio: 'full', apt_consumo: 'full',
             est_itens: 'full', est_lotes: 'full',
-            bom_modelos: 'full', bom_simulacao: 'full'
+            bom_modelos: 'full', bom_simulacao: 'full',
+            qual_inspecoes: 'full', qual_rnc: 'full', qual_docs: 'full'
           }
         };
         const docRef = await addDoc(collection(db, 'usuarios'), masterUser);
@@ -630,6 +843,115 @@ function App() {
       }
     }, (err) => {
       console.error("Firestore usuarios Error:", err);
+    });
+
+    return () => unsub();
+  }, [currentUser]);
+
+  // 6. Firestore Listener for Commercial Proposals (`propostas_comerciais`)
+  useEffect(() => {
+    if (!currentUser) return;
+    let seeding = false;
+
+    const unsub = onSnapshot(collection(db, 'propostas_comerciais'), async (snapshot) => {
+      if (snapshot.empty && !seeding) {
+        seeding = true;
+        console.log('Seeding initial Commercial Proposals to Firestore...');
+        for (const prop of INITIAL_PROPOSTAS) {
+          await addDoc(collection(db, 'propostas_comerciais'), prop);
+        }
+      } else if (!snapshot.empty) {
+        const docs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        setPropostasComerciais(docs);
+      }
+    }, (err) => {
+      console.error("Firestore propostas_comerciais Error:", err);
+    });
+
+    return () => unsub();
+  }, [currentUser]);
+
+  // 7. Firestore Listener for Commercial Clients (`clientes_comerciais`)
+  useEffect(() => {
+    if (!currentUser) return;
+    let seeding = false;
+
+    const unsub = onSnapshot(collection(db, 'clientes_comerciais'), async (snapshot) => {
+      if (snapshot.empty && !seeding) {
+        seeding = true;
+        console.log('Seeding initial Commercial Clients to Firestore...');
+        for (const cli of INITIAL_CLIENTES) {
+          await addDoc(collection(db, 'clientes_comerciais'), cli);
+        }
+      } else if (!snapshot.empty) {
+        const docs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        setClientesComerciais(docs);
+      }
+    }, (err) => {
+      console.error("Firestore clientes_comerciais Error:", err);
+    });
+
+    return () => unsub();
+  }, [currentUser]);
+
+  // 8. Firestore Listener for Quality Inspections (`qualidade_inspecoes`)
+  useEffect(() => {
+    if (!currentUser) return;
+    let seeding = false;
+
+    const unsub = onSnapshot(collection(db, 'qualidade_inspecoes'), async (snapshot) => {
+      if (snapshot.empty && !seeding) {
+        seeding = true;
+        for (const insp of INITIAL_INSPECOES) {
+          await addDoc(collection(db, 'qualidade_inspecoes'), insp);
+        }
+      } else if (!snapshot.empty) {
+        setInspecoesQualidade(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+      }
+    }, (err) => {
+      console.error("Firestore qualidade_inspecoes Error:", err);
+    });
+
+    return () => unsub();
+  }, [currentUser]);
+
+  // 9. Firestore Listener for Quality NCRs / CAPA (`qualidade_rncs`)
+  useEffect(() => {
+    if (!currentUser) return;
+    let seeding = false;
+
+    const unsub = onSnapshot(collection(db, 'qualidade_rncs'), async (snapshot) => {
+      if (snapshot.empty && !seeding) {
+        seeding = true;
+        for (const rnc of INITIAL_RNCS) {
+          await addDoc(collection(db, 'qualidade_rncs'), rnc);
+        }
+      } else if (!snapshot.empty) {
+        setRncsQualidade(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+      }
+    }, (err) => {
+      console.error("Firestore qualidade_rncs Error:", err);
+    });
+
+    return () => unsub();
+  }, [currentUser]);
+
+  // 10. Firestore Listener for Controlled SGQ Documents (`qualidade_documentos`)
+  useEffect(() => {
+    if (!currentUser) return;
+    let seeding = false;
+
+    const unsub = onSnapshot(collection(db, 'qualidade_documentos'), async (snapshot) => {
+      if (snapshot.empty && !seeding) {
+        seeding = true;
+        for (const docItem of INITIAL_DOCUMENTOS_SGQ) {
+          await addDoc(collection(db, 'qualidade_documentos'), docItem);
+        }
+      } else if (!snapshot.empty) {
+        setDocumentosQualidade(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+      }
+    }, (err) => {
+      console.error("Firestore qualidade_documentos Error:", err);
     });
 
     return () => unsub();
@@ -678,7 +1000,8 @@ function App() {
           prog_fila: 'read', prog_acompanhamento: 'read',
           apt_inicio: 'full', apt_consumo: 'full',
           est_itens: 'read', est_lotes: 'none',
-          bom_modelos: 'read', bom_simulacao: 'none'
+          bom_modelos: 'read', bom_simulacao: 'none',
+          qual_inspecoes: 'read', qual_rnc: 'read', qual_docs: 'read'
         }
       };
 
@@ -1012,101 +1335,129 @@ function App() {
     }
   };
 
-  const handleCreateProposta = async (e) => {
-    e.preventDefault();
-    if (!novaPropostaForm.cliente || !novaPropostaForm.modeloBOM) return;
-
-    try {
-      const qtd = Number(novaPropostaForm.quantidade) || 1;
-      const unit = Number(novaPropostaForm.valorUnitario) || 0;
-      const desc = Number(novaPropostaForm.desconto) || 0;
-      const total = (qtd * unit) - desc;
-
-      const propObj = {
-        numeroProposta: novaPropostaForm.numeroProposta || `PROP-2026-${String(Math.floor(Math.random() * 900) + 100)}`,
-        cliente: novaPropostaForm.cliente,
-        contato: novaPropostaForm.contato || 'Responsável Comercial',
-        email: novaPropostaForm.email || '',
-        telefone: novaPropostaForm.telefone || '',
-        modeloBOM: novaPropostaForm.modeloBOM,
-        quantidade: qtd,
-        valorUnitario: unit,
-        desconto: desc,
-        valorTotal: total,
-        condicaoPagamento: novaPropostaForm.condicaoPagamento,
-        prazoEntregaDias: Number(novaPropostaForm.prazoEntregaDias) || 30,
-        validadeDias: Number(novaPropostaForm.validadeDias) || 15,
-        dataEmissao: new Date().toLocaleDateString('pt-BR'),
-        status: 'Enviada',
-        observacoes: novaPropostaForm.observacoes || ''
-      };
-
-      await addDoc(collection(db, 'propostas_comerciais'), propObj);
-
-      setModalNovaProposta(false);
-      setNovaPropostaForm({
-        numeroProposta: `PROP-2026-${String(Math.floor(Math.random() * 900) + 100)}`,
-        cliente: '',
-        contato: '',
-        email: '',
-        telefone: '',
-        modeloBOM: '',
-        quantidade: 1,
-        valorUnitario: 125000,
-        desconto: 0,
-        condicaoPagamento: '50% Entrada + 50% na Entrega com Vistoria ANAC',
-        prazoEntregaDias: 30,
-        validadeDias: 15,
-        observacoes: 'Proposta sujeita à aprovação cadastral e disponibilidade dos lotes de nylon resinado 40D.'
+  const handleSaveProposta = async (propData, editId = null) => {
+    if (editId) {
+      await updateDoc(doc(db, 'propostas_comerciais', editId), propData);
+    } else {
+      await addDoc(collection(db, 'propostas_comerciais'), {
+        ...propData,
+        dataEmissao: new Date().toLocaleDateString('pt-BR')
       });
-    } catch (err) {
-      console.error("Erro ao criar proposta no Firestore:", err);
-      alert("Erro ao criar proposta comercial.");
     }
+  };
+
+  const handleDeleteProposta = async (propostaId) => {
+    await deleteDoc(doc(db, 'propostas_comerciais', propostaId));
   };
 
   const handleMudarStatusProposta = async (propostaId, novoStatus) => {
     try {
       const propRef = doc(db, 'propostas_comerciais', propostaId);
       await updateDoc(propRef, { status: novoStatus });
-
-      if (propostaVisualizando && propostaVisualizando.id === propostaId) {
-        setPropostaVisualizando({ ...propostaVisualizando, status: novoStatus });
-      }
     } catch (err) {
       console.error("Erro ao atualizar status da proposta:", err);
-      alert("Erro ao atualizar status.");
     }
   };
 
   const handleGerarOPDaProposta = async (proposta) => {
-    try {
-      const novaOP = {
-        codigoOP: `OP-2026-${String(Math.floor(Math.random() * 900) + 100)}`,
-        cliente: proposta.cliente,
-        modelo: proposta.modeloBOM,
-        quantidade: proposta.quantidade,
-        prioridade: 'Normal',
-        dataEmissao: new Date().toLocaleDateString('pt-BR'),
-        previsaoEntrega: new Date(Date.now() + proposta.prazoEntregaDias * 24 * 60 * 60 * 1000).toLocaleDateString('pt-BR'),
-        statusGeral: 'Em Produção',
-        etapaAtual: '1. Corte do Envelope',
-        progressoPct: 0,
-        historicoEtapas: [
+    const matchedBOM = bomModelos.find(b => b.nomeModelo === proposta.modeloBOM);
+    const historicoEtapas = matchedBOM?.etapas?.length
+      ? matchedBOM.etapas.map((et, idx) => ({
+          nomeEtapa: et.nomeEtapa,
+          status: idx === 0 ? 'Em Andamento' : 'Pendente',
+          responsavel: idx === 0 ? 'Carlos Silva' : 'Equipe de Fábrica',
+          dataInicio: idx === 0 ? new Date().toLocaleDateString('pt-BR') : '-',
+          dataFim: '-',
+          insumosConsumidos: []
+        }))
+      : [
           { nomeEtapa: '1. Corte do Envelope', status: 'Em Andamento', responsavel: 'Carlos Silva', dataInicio: new Date().toLocaleDateString('pt-BR'), dataFim: '-', insumosConsumidos: [] },
           { nomeEtapa: '2. Costura e Cordoaria', status: 'Pendente', responsavel: 'Maria Santos', dataInicio: '-', dataFim: '-', insumosConsumidos: [] },
           { nomeEtapa: '3. Montagem do Cesto & Queimador', status: 'Pendente', responsavel: 'Roberto Lima', dataInicio: '-', dataFim: '-', insumosConsumidos: [] }
-        ]
-      };
+        ];
 
-      await addDoc(collection(db, 'ordens_producao'), novaOP);
-      await handleMudarStatusProposta(proposta.id, 'Aprovada');
-      alert(`Ordem de Produção ${novaOP.codigoOP} gerada com sucesso e vinculada à fábrica!`);
-      setActiveTab('programacao');
-    } catch (err) {
-      console.error("Erro ao gerar OP:", err);
-      alert("Erro ao gerar Ordem de Produção.");
+    const codigoOP = `OP-2026-${String(Math.floor(Math.random() * 900) + 100)}`;
+    const novaOP = {
+      codigoOP,
+      propostaOrigem: proposta.numeroProposta || null,
+      cliente: proposta.cliente,
+      modelo: proposta.modeloBOM,
+      bomModeloId: matchedBOM?.id || null,
+      quantidade: Number(proposta.quantidade) || 1,
+      prioridade: 'Normal',
+      dataEmissao: new Date().toLocaleDateString('pt-BR'),
+      previsaoEntrega: new Date(Date.now() + (Number(proposta.prazoEntregaDias) || 30) * 24 * 60 * 60 * 1000).toLocaleDateString('pt-BR'),
+      statusGeral: 'Em Produção',
+      etapaAtual: historicoEtapas[0]?.nomeEtapa || '1. Corte do Envelope',
+      progressoPct: 0,
+      historicoEtapas
+    };
+
+    const docRef = await addDoc(collection(db, 'ordens_producao'), novaOP);
+    setOpSelecionadaId(docRef.id);
+    await updateDoc(doc(db, 'propostas_comerciais', proposta.id), {
+      status: 'Aprovada',
+      codigoOPGerada: codigoOP
+    });
+    return codigoOP;
+  };
+
+  const handleSaveCliente = async (clienteData, editId = null) => {
+    if (editId) {
+      await updateDoc(doc(db, 'clientes_comerciais', editId), clienteData);
+    } else {
+      await addDoc(collection(db, 'clientes_comerciais'), {
+        ...clienteData,
+        dataCadastro: new Date().toLocaleDateString('pt-BR')
+      });
     }
+  };
+
+  const handleDeleteCliente = async (clienteId) => {
+    await deleteDoc(doc(db, 'clientes_comerciais', clienteId));
+  };
+
+  // Quality & SGQ Handlers
+  const handleSaveInspecao = async (data, editId = null) => {
+    if (editId) {
+      await updateDoc(doc(db, 'qualidade_inspecoes', editId), data);
+    } else {
+      await addDoc(collection(db, 'qualidade_inspecoes'), {
+        ...data,
+        dataInspecao: new Date().toLocaleDateString('pt-BR')
+      });
+    }
+  };
+
+  const handleDeleteInspecao = async (id) => {
+    await deleteDoc(doc(db, 'qualidade_inspecoes', id));
+  };
+
+  const handleSaveRNC = async (data, editId = null) => {
+    if (editId) {
+      await updateDoc(doc(db, 'qualidade_rncs', editId), data);
+    } else {
+      await addDoc(collection(db, 'qualidade_rncs'), {
+        ...data,
+        dataAbertura: new Date().toLocaleDateString('pt-BR')
+      });
+    }
+  };
+
+  const handleDeleteRNC = async (id) => {
+    await deleteDoc(doc(db, 'qualidade_rncs', id));
+  };
+
+  const handleSaveDocumento = async (data, editId = null) => {
+    if (editId) {
+      await updateDoc(doc(db, 'qualidade_documentos', editId), data);
+    } else {
+      await addDoc(collection(db, 'qualidade_documentos'), data);
+    }
+  };
+
+  const handleDeleteDocumento = async (id) => {
+    await deleteDoc(doc(db, 'qualidade_documentos', id));
   };
 
   const handleUpdateFirstPassword = async (e) => {
@@ -1216,7 +1567,7 @@ function App() {
           textAlign: 'center' 
         }}>
           <img 
-            src="/src/assets/logo_original_transparent.png" 
+            src={logoGolfier} 
             alt="Golfier Balloons Logo" 
             style={{ width: '150px', margin: '0 auto 1.5rem auto', display: 'block' }} 
           />
@@ -1309,7 +1660,7 @@ function App() {
       <aside className="sidebar">
         <div className="brand" style={{ justifyContent: 'center', padding: '0.2rem 0' }}>
           <img 
-            src="/src/assets/logo_original_transparent.png" 
+            src={logoGolfier} 
             alt="Golfier Balloons Logo Original" 
             style={{ 
               width: '125px', 
@@ -1327,6 +1678,14 @@ function App() {
           >
             <TrendingUp size={18} />
             <span>Dashboard</span>
+          </div>
+
+          <div 
+            className={`nav-item ${activeTab === 'comercial' ? 'active' : ''}`}
+            onClick={() => setActiveTab('comercial')}
+          >
+            <Briefcase size={18} />
+            <span>Comercial</span>
           </div>
 
           <div 
@@ -1359,6 +1718,14 @@ function App() {
           >
             <Layers size={18} />
             <span>Estrutura BOM</span>
+          </div>
+
+          <div 
+            className={`nav-item ${activeTab === 'qualidade' ? 'active' : ''}`}
+            onClick={() => setActiveTab('qualidade')}
+          >
+            <ShieldCheck size={18} />
+            <span>Qualidade & SGQ</span>
           </div>
 
           <div 
@@ -1404,12 +1771,13 @@ function App() {
         <header className="header-bar">
           <div>
             <h1 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>
-              {activeTab === 'vendas' && 'Vendas & Propostas Comerciais de Balões'}
+              {activeTab === 'comercial' && 'Comercial • Funil de Vendas, Propostas & Clientes'}
               {activeTab === 'dashboard' && 'Painel Geral de Controle'}
               {activeTab === 'programacao' && 'Painel de Programação de Fábrica (PCP)'}
               {activeTab === 'apontamento' && 'Chão de Fábrica • Execução & Apontamento de Serviço'}
               {activeTab === 'estoque' && 'Gestão de Estoque de Itens & Lotes'}
               {activeTab === 'bom' && 'Estrutura BOM de Engenharia (Bill of Materials)'}
+              {activeTab === 'qualidade' && 'Qualidade • SGQ, Inspeções & Documentações Controladas'}
               {activeTab === 'usuarios' && 'Estrutura de Acessos em Cascata (Módulos & Submódulos)'}
             </h1>
             <p style={{ color: '#94a3b8', fontSize: '0.9rem' }}>ERP Fábrica de Balões de Ar Quente - Golfier Balloons</p>
@@ -1422,162 +1790,39 @@ function App() {
           </div>
         </header>
 
-        {/* TAB 0: VENDAS & ORÇAMENTOS COMERCIAIS */}
-        {activeTab === 'vendas' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-            {/* KPI Cards Commercial */}
-            <section className="stats-grid">
-              <div className="stat-card">
-                <div>
-                  <div className="stat-label">Total de Propostas</div>
-                  <div className="stat-val" style={{ color: '#38bdf8' }}>{propostasComerciais.length} Emitidas</div>
-                </div>
-                <FileText size={32} color="#38bdf8" opacity={0.6} />
-              </div>
+        {/* TELA DEDICADA: COMERCIAL (FUNIL, PROPOSTAS & CLIENTES) */}
+        {activeTab === 'comercial' && (
+          <ComercialScreen
+            propostasComerciais={propostasComerciais}
+            clientesComerciais={clientesComerciais}
+            bomModelos={bomModelos}
+            itensEstoque={itensEstoque}
+            ordensProducao={ordensProducao}
+            onSaveProposta={handleSaveProposta}
+            onDeleteProposta={handleDeleteProposta}
+            onMudarStatusProposta={handleMudarStatusProposta}
+            onGerarOPDaProposta={handleGerarOPDaProposta}
+            onSaveCliente={handleSaveCliente}
+            onDeleteCliente={handleDeleteCliente}
+            onNavigateToPCP={() => setActiveTab('programacao')}
+          />
+        )}
 
-              <div className="stat-card">
-                <div>
-                  <div className="stat-label">Valor em Propostas</div>
-                  <div className="stat-val" style={{ color: '#34d399' }}>
-                    R$ {propostasComerciais.reduce((acc, p) => acc + (p.valorTotal || 0), 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                  </div>
-                </div>
-                <DollarSign size={32} color="#34d399" opacity={0.6} />
-              </div>
-
-              <div className="stat-card">
-                <div>
-                  <div className="stat-label">Propostas Aprovadas</div>
-                  <div className="stat-val" style={{ color: '#f59e0b' }}>
-                    {propostasComerciais.filter(p => p.status === 'Aprovada').length} Propostas
-                  </div>
-                </div>
-                <FileCheck size={32} color="#f59e0b" opacity={0.6} />
-              </div>
-
-              <div className="stat-card">
-                <div>
-                  <div className="stat-label">Modelos Disponíveis (BOM)</div>
-                  <div className="stat-val" style={{ color: '#a855f7' }}>{bomModelos.length} Modelos</div>
-                </div>
-                <Layers size={32} color="#a855f7" opacity={0.6} />
-              </div>
-            </section>
-
-            {/* List Panel */}
-            <section className="card-panel">
-              <div className="panel-header" style={{ marginBottom: '1.5rem' }}>
-                <div>
-                  <h2 style={{ fontSize: '1.2rem', fontWeight: '600' }}>Orçamentos & Propostas Comerciais Emitidas</h2>
-                  <p style={{ fontSize: '0.85rem', color: '#94a3b8' }}>Gere orçamentos personalizados com especificações técnicas e condições de pagamento para os clientes</p>
-                </div>
-                <button 
-                  onClick={() => setModalNovaProposta(true)}
-                  style={{
-                    background: 'linear-gradient(135deg, #10b981, #059669)',
-                    color: '#fff',
-                    border: 'none',
-                    padding: '0.69rem 1.2rem',
-                    borderRadius: '8px',
-                    fontWeight: 'bold',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 15px rgba(16, 185, 129, 0.3)'
-                  }}
-                >
-                  <Plus size={18} /> Elaborar Nova Proposta Comercial
-                </button>
-              </div>
-
-              <table className="op-table">
-                <thead>
-                  <tr>
-                    <th>Nº Proposta</th>
-                    <th>Cliente / Empresa</th>
-                    <th>Contato & E-mail</th>
-                    <th>Modelo de Balão (BOM)</th>
-                    <th>Qtd</th>
-                    <th>Valor Total</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: 'center' }}>Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {propostasComerciais.map((prop) => (
-                    <tr key={prop.id}>
-                      <td style={{ fontWeight: 'bold', color: '#34d399' }}>{prop.numeroProposta}</td>
-                      <td style={{ fontWeight: '600', color: '#fff' }}>{prop.cliente}</td>
-                      <td style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                        <div>{prop.contato}</div>
-                        <div style={{ color: '#64748b' }}>{prop.email || prop.telefone}</div>
-                      </td>
-                      <td style={{ color: '#cbd5e1', fontSize: '0.85rem' }}>{prop.modeloBOM}</td>
-                      <td style={{ fontWeight: 'bold' }}>{prop.quantidade} un</td>
-                      <td style={{ fontWeight: 'bold', color: '#38bdf8' }}>
-                        R$ {(prop.valorTotal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                      </td>
-                      <td>
-                        <span style={{
-                          fontSize: '0.75rem',
-                          padding: '0.25rem 0.65rem',
-                          borderRadius: '6px',
-                          fontWeight: 'bold',
-                          background: prop.status === 'Aprovada' ? 'rgba(16, 185, 129, 0.2)' : prop.status === 'Rejeitada' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(59, 130, 246, 0.2)',
-                          color: prop.status === 'Aprovada' ? '#34d399' : prop.status === 'Rejeitada' ? '#ef4444' : '#60a5fa',
-                          border: `1px solid ${prop.status === 'Aprovada' ? '#10b981' : prop.status === 'Rejeitada' ? '#ef4444' : '#3b82f6'}`
-                        }}>
-                          {prop.status}
-                        </span>
-                      </td>
-                      <td style={{ textAlign: 'center' }}>
-                        <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center' }}>
-                          <button
-                            onClick={() => setPropostaVisualizando(prop)}
-                            style={{
-                              background: '#334155',
-                              color: '#fff',
-                              border: 'none',
-                              padding: '0.4rem 0.8rem',
-                              borderRadius: '6px',
-                              fontSize: '0.8rem',
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '0.3rem'
-                            }}
-                          >
-                            <Eye size={14} /> Visualizar Proposta
-                          </button>
-                          {prop.status !== 'Aprovada' && (
-                            <button
-                              onClick={() => handleGerarOPDaProposta(prop)}
-                              style={{
-                                background: '#3b82f6',
-                                color: '#fff',
-                                border: 'none',
-                                padding: '0.4rem 0.8rem',
-                                borderRadius: '6px',
-                                fontSize: '0.8rem',
-                                fontWeight: 'bold',
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '0.3rem'
-                              }}
-                            >
-                              <Factory size={14} /> Aprovar & Gerar OP
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          </div>
+        {/* TELA DEDICADA: QUALIDADE, SGQ & DOCUMENTAÇÕES */}
+        {activeTab === 'qualidade' && (
+          <QualidadeScreen
+            inspecoes={inspecoesQualidade}
+            rncs={rncsQualidade}
+            documentos={documentosQualidade}
+            ordensProducao={ordensProducao}
+            itensEstoque={itensEstoque}
+            onSaveInspecao={handleSaveInspecao}
+            onDeleteInspecao={handleDeleteInspecao}
+            onSaveRNC={handleSaveRNC}
+            onDeleteRNC={handleDeleteRNC}
+            onSaveDocumento={handleSaveDocumento}
+            onDeleteDocumento={handleDeleteDocumento}
+          />
         )}
 
         {/* TAB 1: DASHBOARD */}
@@ -2837,335 +3082,6 @@ function App() {
             </div>
           </div>
         )}
-
-        {/* MODAL: ELABORAR NOVA PROPOSTA COMERCIAL */}
-        {modalNovaProposta && (
-          <div className="modal-overlay">
-            <div className="modal-content" style={{ width: '650px', maxHeight: '90vh', overflowY: 'auto' }}>
-              <div className="modal-header">
-                <h3>Elaborar Nova Proposta Comercial</h3>
-                <button className="btn-close" onClick={() => setModalNovaProposta(false)}>✕</button>
-              </div>
-
-              <form onSubmit={handleCreateProposta} style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem', marginTop: '1rem' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '1rem' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#34d399', marginBottom: '0.3rem' }}>Nº da Proposta</label>
-                    <input 
-                      type="text" required
-                      value={novaPropostaForm.numeroProposta}
-                      onChange={(e) => setNovaPropostaForm({ ...novaPropostaForm, numeroProposta: e.target.value })}
-                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #34d399', color: '#34d399', fontWeight: 'bold' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Cliente / Razão Social</label>
-                    <input 
-                      type="text" required placeholder="Ex: Sky Adventures LTDA"
-                      value={novaPropostaForm.cliente}
-                      onChange={(e) => setNovaPropostaForm({ ...novaPropostaForm, cliente: e.target.value })}
-                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Nome do Contato</label>
-                    <input 
-                      type="text" placeholder="Capitão Silva"
-                      value={novaPropostaForm.contato}
-                      onChange={(e) => setNovaPropostaForm({ ...novaPropostaForm, contato: e.target.value })}
-                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>E-mail</label>
-                    <input 
-                      type="email" placeholder="contato@cliente.com"
-                      value={novaPropostaForm.email}
-                      onChange={(e) => setNovaPropostaForm({ ...novaPropostaForm, email: e.target.value })}
-                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Telefone / WhatsApp</label>
-                    <input 
-                      type="text" placeholder="(11) 99999-9999"
-                      value={novaPropostaForm.telefone}
-                      onChange={(e) => setNovaPropostaForm({ ...novaPropostaForm, telefone: e.target.value })}
-                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#38bdf8', marginBottom: '0.3rem' }}>Selecione o Modelo de Balão (BOM)</label>
-                  <select 
-                    required
-                    value={novaPropostaForm.modeloBOM}
-                    onChange={(e) => setNovaPropostaForm({ ...novaPropostaForm, modeloBOM: e.target.value })}
-                    style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #38bdf8', color: '#fff', fontWeight: 'bold' }}
-                  >
-                    <option value="">-- Selecione o Modelo do Catálogo --</option>
-                    {bomModelos.map(b => (
-                      <option key={b.id} value={b.nomeModelo}>{b.nomeModelo}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Quantidade (Unidades)</label>
-                    <input 
-                      type="number" min="1" required
-                      value={novaPropostaForm.quantidade}
-                      onChange={(e) => setNovaPropostaForm({ ...novaPropostaForm, quantidade: e.target.value })}
-                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Valor Unitário (R$)</label>
-                    <input 
-                      type="number" step="100" required
-                      value={novaPropostaForm.valorUnitario}
-                      onChange={(e) => setNovaPropostaForm({ ...novaPropostaForm, valorUnitario: e.target.value })}
-                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#ef4444', marginBottom: '0.3rem' }}>Desconto Especial (R$)</label>
-                    <input 
-                      type="number" step="100"
-                      value={novaPropostaForm.desconto}
-                      onChange={(e) => setNovaPropostaForm({ ...novaPropostaForm, desconto: e.target.value })}
-                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #ef4444', color: '#fff' }}
-                    />
-                  </div>
-                </div>
-
-                <div style={{ background: '#0f172a', padding: '1rem', borderRadius: '8px', border: '1px solid #34d399' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ color: '#94a3b8', fontSize: '0.9rem' }}>Valor Total Calculado da Proposta:</span>
-                    <span style={{ fontSize: '1.4rem', fontWeight: 'bold', color: '#34d399' }}>
-                      R$ {((Number(novaPropostaForm.quantidade) * Number(novaPropostaForm.valorUnitario)) - Number(novaPropostaForm.desconto)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                    </span>
-                  </div>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Condição de Pagamento</label>
-                  <input 
-                    type="text" required
-                    value={novaPropostaForm.condicaoPagamento}
-                    onChange={(e) => setNovaPropostaForm({ ...novaPropostaForm, condicaoPagamento: e.target.value })}
-                    style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
-                  />
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Prazo de Entrega (Dias)</label>
-                    <input 
-                      type="number" required
-                      value={novaPropostaForm.prazoEntregaDias}
-                      onChange={(e) => setNovaPropostaForm({ ...novaPropostaForm, prazoEntregaDias: e.target.value })}
-                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Validade da Proposta (Dias)</label>
-                    <input 
-                      type="number" required
-                      value={novaPropostaForm.validadeDias}
-                      onChange={(e) => setNovaPropostaForm({ ...novaPropostaForm, validadeDias: e.target.value })}
-                      style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', color: '#94a3b8', marginBottom: '0.3rem' }}>Observações Técnicas / Customizações</label>
-                  <textarea 
-                    rows="2"
-                    value={novaPropostaForm.observacoes}
-                    onChange={(e) => setNovaPropostaForm({ ...novaPropostaForm, observacoes: e.target.value })}
-                    style={{ width: '100%', padding: '0.6rem', borderRadius: '6px', background: '#0f172a', border: '1px solid #334155', color: '#fff' }}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', marginTop: '1rem' }}>
-                  <button 
-                    type="button" 
-                    onClick={() => setModalNovaProposta(false)}
-                    style={{ padding: '0.6rem 1rem', background: 'transparent', border: '1px solid #334155', color: '#fff', borderRadius: '6px', cursor: 'pointer' }}
-                  >
-                    Cancelar
-                  </button>
-                  <button 
-                    type="submit"
-                    style={{ padding: '0.6rem 1rem', background: '#10b981', border: 'none', color: '#fff', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer' }}
-                  >
-                    Emitir & Salvar Proposta
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL: VISUALIZAR MODELO DE PROPOSTA COMERCIAL DA GOLFIER */}
-        {propostaVisualizando && (
-          <div className="modal-overlay">
-            <div className="modal-content" style={{ width: '850px', background: '#0f172a', color: '#fff', border: '1px solid #38bdf8', padding: '0', borderRadius: '16px', overflow: 'hidden' }}>
-              
-              {/* Proposal Header Corporate Toolbar */}
-              <div style={{ background: '#1e293b', padding: '1rem 1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #334155' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <FileText color="#38bdf8" size={22} />
-                  <span style={{ fontWeight: 'bold', color: '#fff' }}>Proposta Comercial {propostaVisualizando.numeroProposta}</span>
-                </div>
-                <div style={{ display: 'flex', gap: '0.6rem' }}>
-                  <button 
-                    onClick={() => window.print()} 
-                    style={{ background: '#3b82f6', color: '#fff', border: 'none', padding: '0.5rem 0.9rem', borderRadius: '6px', fontWeight: 'bold', fontSize: '0.8rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.4rem' }}
-                  >
-                    <Printer size={16} /> Imprimir / PDF
-                  </button>
-                  <button 
-                    onClick={() => setPropostaVisualizando(null)}
-                    style={{ background: '#334155', color: '#fff', border: 'none', padding: '0.5rem 0.8rem', borderRadius: '6px', cursor: 'pointer' }}
-                  >
-                    Fechar
-                  </button>
-                </div>
-              </div>
-
-              {/* Document Paper Container */}
-              <div style={{ padding: '2.5rem', background: '#ffffff', color: '#0f172a', minHeight: '600px', fontFamily: 'sans-serif' }}>
-                
-                {/* Header Document */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '3px solid #0284c7', pb: '1.5rem', paddingBottom: '1.5rem', marginBottom: '2rem' }}>
-                  <div>
-                    <img 
-                      src="/src/assets/logo_original_transparent.png" 
-                      alt="Golfier Balloons" 
-                      style={{ height: '55px', marginBottom: '0.5rem' }} 
-                    />
-                    <div style={{ fontSize: '0.8rem', color: '#475569' }}>
-                      <strong>Golfier Balloons Indústria Aeronáutica LTDA</strong><br />
-                      CNPJ: 12.345.678/0001-90 • Inscrição ANAC Nº 9874<br />
-                      Pólo Aeronáutico de Boituva - SP | (15) 3322-1000
-                    </div>
-                  </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <h2 style={{ color: '#0284c7', fontSize: '1.6rem', fontWeight: 'bold', margin: 0 }}>PROPOSTA COMERCIAL</h2>
-                    <div style={{ fontSize: '1.1rem', fontWeight: 'bold', color: '#0f172a', marginTop: '0.2rem' }}>{propostaVisualizando.numeroProposta}</div>
-                    <div style={{ fontSize: '0.85rem', color: '#64748b' }}>Data de Emissão: {propostaVisualizando.dataEmissao}</div>
-                    <div style={{ fontSize: '0.85rem', color: '#16a34a', fontWeight: 'bold' }}>Validade: {propostaVisualizando.validadeDias} dias</div>
-                  </div>
-                </div>
-
-                {/* Client Box */}
-                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', padding: '1.2rem', borderRadius: '8px', marginBottom: '2rem', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div>
-                    <div style={{ fontSize: '0.75rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 'bold', marginBottom: '0.2rem' }}>DADOS DO CLIENTE / CONTRATANTE</div>
-                    <div style={{ fontWeight: 'bold', fontSize: '1rem', color: '#0f172a' }}>{propostaVisualizando.cliente}</div>
-                    <div style={{ fontSize: '0.85rem', color: '#475569' }}>A/C: {propostaVisualizando.contato}</div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: '0.75rem', color: '#64748b', textTransform: 'uppercase', fontWeight: 'bold', marginBottom: '0.2rem' }}>CONTATOS</div>
-                    <div style={{ fontSize: '0.85rem', color: '#475569' }}>E-mail: {propostaVisualizando.email || 'Não informado'}</div>
-                    <div style={{ fontSize: '0.85rem', color: '#475569' }}>Telefone: {propostaVisualizando.telefone || 'Não informado'}</div>
-                  </div>
-                </div>
-
-                {/* Items & Specifications Table */}
-                <h4 style={{ color: '#0f172a', fontSize: '1rem', fontWeight: 'bold', marginBottom: '0.8rem', borderBottom: '1px solid #e2e8f0', paddingBottom: '0.4rem' }}>
-                  ESPECIFICAÇÕES DOS BALÕES & EQUIPAMENTOS AERONÁUTICOS
-                </h4>
-
-                <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '2rem' }}>
-                  <thead>
-                    <tr style={{ background: '#0284c7', color: '#ffffff', textAlign: 'left', fontSize: '0.85rem' }}>
-                      <th style={{ padding: '0.6rem' }}>Item / Descrição do Modelo</th>
-                      <th style={{ padding: '0.6rem', textAlign: 'center' }}>Qtd</th>
-                      <th style={{ padding: '0.6rem', textAlign: 'right' }}>Valor Unit.</th>
-                      <th style={{ padding: '0.6rem', textAlign: 'right' }}>Valor Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr style={{ borderBottom: '1px solid #e2e8f0', fontSize: '0.9rem' }}>
-                      <td style={{ padding: '0.8rem' }}>
-                        <strong style={{ color: '#0f172a' }}>{propostaVisualizando.modeloBOM}</strong>
-                        <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '0.2rem' }}>
-                          Inclui envelope em nylon resinado 40D, cesto em junco reforçado, maçarico duplo e sistema de desinsuflação.
-                        </div>
-                      </td>
-                      <td style={{ padding: '0.8rem', textAlign: 'center', fontWeight: 'bold' }}>{propostaVisualizando.quantidade}</td>
-                      <td style={{ padding: '0.8rem', textAlign: 'right' }}>
-                        R$ {(propostaVisualizando.valorUnitario || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                      </td>
-                      <td style={{ padding: '0.8rem', textAlign: 'right', fontWeight: 'bold' }}>
-                        R$ {((propostaVisualizando.quantidade || 1) * (propostaVisualizando.valorUnitario || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-
-                {/* Pricing Summary */}
-                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '2rem' }}>
-                  <div style={{ width: '300px', background: '#f8fafc', padding: '1rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: '#475569', marginBottom: '0.4rem' }}>
-                      <span>Subtotal:</span>
-                      <span>R$ {((propostaVisualizando.quantidade || 1) * (propostaVisualizando.valorUnitario || 0)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-                    </div>
-                    {propostaVisualizando.desconto > 0 && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: '#dc2626', marginBottom: '0.4rem' }}>
-                        <span>Desconto Comercial:</span>
-                        <span>- R$ {(propostaVisualizando.desconto || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-                      </div>
-                    )}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.1rem', fontWeight: 'bold', color: '#0284c7', borderTop: '2px solid #e2e8f0', paddingTop: '0.4rem' }}>
-                      <span>TOTAL DA PROPOSTA:</span>
-                      <span>R$ {(propostaVisualizando.valorTotal || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Terms and Conditions */}
-                <div style={{ background: '#f1f5f9', padding: '1rem', borderRadius: '8px', fontSize: '0.85rem', color: '#334155', marginBottom: '2.5rem' }}>
-                  <div style={{ fontWeight: 'bold', marginBottom: '0.3rem', color: '#0f172a' }}>CONDIÇÕES GERAIS DE FORNECIMENTO:</div>
-                  <ul style={{ margin: 0, paddingLeft: '1.2rem' }}>
-                    <li><strong>Condições de Pagamento:</strong> {propostaVisualizando.condicaoPagamento}</li>
-                    <li><strong>Prazo Estimado de Fabricação:</strong> {propostaVisualizando.prazoEntregaDias} dias úteis após confirmação do pedido.</li>
-                    <li><strong>Garantia Aeronáutica:</strong> 12 meses contra defeitos de fabricação ou 100 horas de voo.</li>
-                    <li><strong>Observações:</strong> {propostaVisualizando.observacoes}</li>
-                  </ul>
-                </div>
-
-                {/* Signature Line */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3rem', marginTop: '3rem', textAlign: 'center' }}>
-                  <div>
-                    <div style={{ borderTop: '1px solid #94a3b8', paddingTop: '0.5rem', fontWeight: 'bold', color: '#0f172a', fontSize: '0.85rem' }}>
-                      Golfier Balloons Indústria Aeronáutica
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Departamento Comercial</div>
-                  </div>
-                  <div>
-                    <div style={{ borderTop: '1px solid #94a3b8', paddingTop: '0.5rem', fontWeight: 'bold', color: '#0f172a', fontSize: '0.85rem' }}>
-                      {propostaVisualizando.cliente}
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Aceite do Cliente</div>
-                  </div>
-                </div>
-
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL NOVO ITEM DE ESTOQUE */}
 
         {/* MODAL ENTRADA DE LOTE */}
         {modalEntradaLote && itemSelecionadoLote && (
